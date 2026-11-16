@@ -33,6 +33,26 @@ cycle, closing gaps that no local gate had caught:
   test's identical-columns construction passed on Accelerate and failed on
   Linux OpenBLAS. See `CONTRIBUTING.md`.
 
+**Fixes**
+
+- `FitSummary.getHistIndex` / `getCoeffIndex` now keep a label when ANY
+  requested fit has a finite coefficient for it in ANY neuron. Before, only
+  the first entry of `fitNum` was checked, so a term present only in a later
+  fit was dropped from `plotHistCoeffs` / `plotCoeffsWithoutHistory`. Mirrors
+  cajigaslab/nSTAT@d37a07a (#274, #275).
+
+**Parity tracking**
+
+- The MATLAB defect ledger (`parity/matlab_defects.yml` / `.md`) marks the
+  PR #135 and PR #137 entries `adopted-upstream`, with their merge commits,
+  and adds the `FitResSummary` filter entry (#275).
+- The weekly upstream watch (`tools/parity/upstream_watch.py`) now also
+  hashes `nstColl.m`, `CovColl.m`, `ConfigColl.m`, `DecodingAlgorithms.m`,
+  `ConfidenceInterval.m` and `LinearCIF.m` — 38 tracked files, up from 32 —
+  and `parity/upstream_watch_baseline.yml` is re-anchored to nSTAT master
+  `d465c8a`. New `tests/test_upstream_watch_baseline.py` keeps the tracked
+  list and the baseline keys in sync (#276).
+
 ## v0.6.0 — 2026-10-06
 
 First release since v0.5.7. It contains the point-process and Kalman-filter EM repairs that mirror the repaired MATLAB nSTAT (PRs #135, #137, #138), the parity clean-up, and the spatiotemporal `extras` work that was code-complete on 2026-07-03 but not released then (last subsection). **Breaking changes are listed under each EM heading.**
