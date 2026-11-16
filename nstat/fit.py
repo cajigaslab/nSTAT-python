@@ -2498,7 +2498,12 @@ class FitSummary:
         return labels, finite
 
     def getCoeffIndex(self, fitNum: int | list[int] | None = None) -> list[int]:
-        """Return 0-based indices into *uniqueCovLabels* that are NOT history terms."""
+        """Return 0-based indices into *uniqueCovLabels* that are NOT history terms.
+
+        A label is kept when ANY of the requested fits (*fitNum*, default all)
+        has a finite coefficient for it in ANY neuron, matching MATLAB
+        ``FitResSummary.getCoeffIndex``.
+        """
         if fitNum is None:
             fitNum = list(range(self.numResults))
         if isinstance(fitNum, int):
@@ -2516,7 +2521,12 @@ class FitSummary:
                                   subIndex=coeffIndex, handle=handle)
 
     def getHistIndex(self, fitNum: int | list[int] | None = None) -> list[int]:
-        """Return 0-based indices into *uniqueCovLabels* that are history terms."""
+        """Return 0-based indices into *uniqueCovLabels* that are history terms.
+
+        A history label is kept when ANY of the requested fits (*fitNum*,
+        default all) has a finite coefficient for it in ANY neuron, matching
+        MATLAB ``FitResSummary.getHistIndex`` after cajigaslab/nSTAT@d37a07a.
+        """
         if fitNum is None:
             fitNum = list(range(self.numResults))
         if isinstance(fitNum, int):
