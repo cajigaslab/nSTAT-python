@@ -1,6 +1,27 @@
 # Release Notes
 
-## Unreleased
+## v0.6.1 — 2026-12-01
+
+Maintenance release. No change to the numerical behaviour of the core
+`nstat.*` API.
+
+**Changed**
+
+- Python now has the MATLAB upstream changes from nSTAT issue #274
+  (`nstColl` and related classes). (#275)
+- The parity watch now also monitors `nstColl`, `CovColl`, `ConfigColl`,
+  `DecodingAlgorithms`, `ConfidenceInterval` and `LinearCIF`. (#276)
+- Checks are stricter: matplotlib deprecation warnings fail, local paths
+  cannot go into tracked files, new `make notebooks-check` and
+  `make ci-green-check`. (#271; details below)
+
+**Fixed**
+
+- The `parity-upstream-watch` workflow uses the nSTAT `master` branch,
+  installs PyYAML, and opens its issue. (#272)
+- Docs: the What's New page, README (eight paper examples), gallery links
+  and v0.6.0 release notes are correct. (#273)
+
 
 **Tooling / tests** — hardening added after the v0.6.0 / 2026-10 EM release
 cycle, closing gaps that no local gate had caught:
