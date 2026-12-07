@@ -9,9 +9,11 @@
 > _Last refresh: 2026-06-10 — post v0.4.5 (documentation hygiene, theme
 > polish, CI billing conservation, onboarding additions)._
 >
-> **Current state (2026-10):** v0.6.0 is code-complete and version-synced
-> (`pyproject.toml`, `CITATION.cff`, `docs/conf.py`, `AGENT_GUIDE.md`,
-> `RELEASE_NOTES.md`) but not yet tagged, released, or published.
+> **Current state (2026-12):** v0.6.1 (2026-12-01) is the latest release —
+> tagged, published as a GitHub release, and version-synced across
+> `pyproject.toml`, `CITATION.cff`, `docs/conf.py`, `AGENT_GUIDE.md` and
+> `RELEASE_NOTES.md`. v0.6.0 was released on 2026-10-06. The scope sections
+> below predate both releases and need to be re-planned.
 
 ## PyPI publishing — operational
 
