@@ -1,5 +1,5 @@
 version: 1
-updated_utc: '2026-11-06T01:56:16Z'
+updated_utc: '2026-12-18T00:11:11Z'
 matlab_repo: cajigaslab/nSTAT@master
 tracked_files: 38
 hashes:
@@ -14,7 +14,7 @@ hashes:
   FitResult.m: 1aca2e8cf250c290
   FitResSummary.m: 7e8d860d641a6bac
   CIF.m: 46d1e297f2e3ed50
-  nstColl.m: 07b6aa99bc5ebe29
+  nstColl.m: 96fa7b3744f6cb39
   CovColl.m: b3a0402581e1ae06
   ConfigColl.m: b1547f1d15020e2a
   DecodingAlgorithms.m: 093ec2c04ed5e918
