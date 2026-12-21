@@ -1804,6 +1804,12 @@ class SpikeTrainCollection:
         The Python keyword-only ``binwidth`` and ``windowTimes`` are accepted
         as aliases for ``basisWidth`` and ``history`` respectively.
 
+        ``basisWidth`` defaults to 0.100 s. ``minTime``, ``maxTime`` and
+        ``sampleRate`` default to the collection's own ``minTime``,
+        ``maxTime`` and ``sampleRate``; the unit-impulse basis is built at
+        ``sampleRate`` (as in MATLAB nSTAT after PR #144). ``selectorArray``
+        is accepted for signature compatibility but is not used yet.
+
         Returns ``(psth_covariate, histSignal, psthFitResult)`` matching the
         Matlab signature.
         """
@@ -1819,7 +1825,8 @@ class SpikeTrainCollection:
         from .confidence_interval import ConfidenceInterval
         from .glm import _MATLAB_GLMFIT_POISSON_ETA_BOUND, fit_poisson_glm
 
-        # Use MATLAB-compatible param names (selectorArray/minTime/maxTime/sampleRate unused in current impl)
+        # minTime/maxTime/sampleRate fall back to the collection's values;
+        # selectorArray is accepted for MATLAB signature parity but unused.
         _sr = float(sampleRate) if sampleRate is not None else float(self.sampleRate)
         _minT = float(minTime) if minTime is not None else float(self.minTime)
         _maxT = float(maxTime) if maxTime is not None else float(self.maxTime)
