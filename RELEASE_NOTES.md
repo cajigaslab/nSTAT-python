@@ -16,6 +16,14 @@ CIF objects)
   (place fields). The `...Linear` decoders do not change.
 - In the `StimulusDecode2D` notebook the decoding error falls from 0.60 to
   0.34. That notebook and `DecodingExampleWithHist` have new figures.
+- `CIF.evalGradientLog` and `CIF.evalJacobianLog` no longer return NaN when
+  the intensity is so small that it is stored as zero, for example far from a
+  place field. The derivatives are computed in a form that stays exact there,
+  which is also about four times faster.
+- `PPDecodeFilter` and `PPHybridFilter` issue a `RuntimeWarning` when a
+  posterior covariance is not positive definite. With place fields this can
+  happen when only a few cells are decoded. MATLAB returns the same values
+  without a message.
 
 ## v0.6.1 — 2026-12-01
 

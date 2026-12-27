@@ -1353,6 +1353,8 @@ Schema for each entry:
   - The port left out `dN(C,end)` when the function was added (`5e8f71f`, 2026-03-07). The posterior covariance was too small for binomial CIFs and for Poisson CIFs whose log-intensity is not linear in the state.
   - Fixed in all three branches (no history, history without a spike train, history matrix). Checked by running the MATLAB source in GNU Octave 8.4 with a stand-in for the `CIF` class, which needs the Symbolic Math Toolbox: `PPDecodeFilter` and `PPHybridFilter` agree to 2e-15 on simulated place cells. Tests: `tests/test_ppdecode_update_curvature.py`.
   - The gold fixtures did not show it because their CIFs are Poisson and linear in the state, where the term is zero.
+  - With the right curvature the decoder can leave the region of the place fields when few cells are observed. The CIF derivatives of `log(lambda)` were 0/0 there, because the port did not simplify them as MATLAB does (`CIF.m`, `simplify(jacobian(log(lambdaDelta), stimVars))`). `nstat/cif.py` now builds them from `lambda` and `1 - lambda`. Tests: `tests/test_cif_derivatives.py`.
+  - With few place cells the update can return a covariance that is not positive definite, in MATLAB as well (39 of 3000 bins for the three-cell trial of `tests/extras/test_decoding_place_field.py`; both agree to 1e-9). Python keeps the values and adds a `RuntimeWarning`.
 - **Fixture impact:** none
 - **Discovered:** comparison with the MATLAB source / 2026-12-27
 - **Upstream status:** n/a

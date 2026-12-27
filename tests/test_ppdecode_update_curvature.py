@@ -9,6 +9,8 @@ objects lagged behind the stimulus.
 """
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pytest
 
@@ -116,8 +118,29 @@ def test_place_cell_decoder_reports_its_true_uncertainty() -> None:
     ]
     P0 = 1e-3 * np.eye(2)
 
-    _, _, x_u, W_u, *_ = DecodingAlgorithms.PPDecodeFilter(np.eye(2), Q, P0, dN, cifs, dt, np.zeros(2), P0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)  # every covariance is valid
+        _, _, x_u, W_u, *_ = DecodingAlgorithms.PPDecodeFilter(np.eye(2), Q, P0, dN, cifs, dt, np.zeros(2), P0)
 
     half_width = 1.96 * np.sqrt(np.array([W_u[0, 0], W_u[1, 1]]))
     coverage = np.mean(np.abs(x_u - path) < half_width)
     assert 0.9 < coverage <= 1.0
+
+
+def test_invalid_posterior_covariance_is_reported() -> None:
+    """One silent cell at the centre of its field removes more information than the prior holds.
+
+    MATLAB returns the same matrices without a message.
+    """
+    peak, width = 0.4, 0.15
+    cif = CIF([np.log(peak), -0.5 / width**2], ["1", "x^2"], ["x"], fitType="poisson")
+    dN, A, Q, P0 = np.zeros((1, 3)), np.eye(1), 0.04 * np.eye(1), np.zeros((1, 1))
+
+    with pytest.warns(RuntimeWarning, match=r"PPDecodeFilter: .* not positive definite at 2 of 3 .*first at index 1"):
+        _, W_p, _, W_u, *_ = DecodingAlgorithms.PPDecodeFilter(A, Q, P0, dN, [cif], DT, np.zeros(1), P0)
+    np.testing.assert_allclose(1.0 / W_u, 1.0 / W_p[:, :, :3] - peak / width**2, rtol=1e-10)
+
+    with pytest.warns(RuntimeWarning, match="PPHybridFilter, model 2: "):
+        DecodingAlgorithms.PPHybridFilter(
+            [A, A], [1e-6 * Q, Q], np.array([[0.9, 0.1], [0.1, 0.9]]), [0.5, 0.5], dN, [cif], DT, [np.zeros(1)] * 2, [P0] * 2
+        )

@@ -45,6 +45,11 @@ which ship in the core toolbox.
 - `"nonlinear"` calls `PPDecodeFilter` (CIF-object branch) — slower
   but evaluates the full quadratic CIF analytically each step, so
   the decode is robust to off-mean excursions of the state.
+  It needs enough cells to cover the arena.  With few cells the
+  posterior covariance can stop being positive definite, and
+  `PPDecodeFilter` then issues a `RuntimeWarning`.  In simulated 60 s
+  trials (unit box, field width 0.15, peak rate 20 Hz) this happened in
+  6 of 10 trials with 3 cells, 2 of 10 with 16 cells and none with 25.
 
 ### Choosing `cif_kind`
 

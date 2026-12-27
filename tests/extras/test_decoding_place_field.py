@@ -182,6 +182,30 @@ def test_fit_place_field_decoder_smoke() -> None:
     assert result.spline_coefs[0].shape == (8 * 8 + 1,)
 
 
+def test_nonlinear_decode_of_a_tiled_box_is_accurate_and_calibrated() -> None:
+    """25 cells cover the box: small error, and the 95 % interval holds.
+
+    The smoke test above has only 3 cells, which hardly beats a constant guess.
+    When the curvature counted in every bin, also without a spike, the mean
+    error here was 0.15 and the interval held the position 31 % of the time.
+    """
+    grid = np.arange(0.1, 1.0, 0.2)
+    trial, position = _make_synthetic_trial(
+        duration_s=30.0, cell_centres=tuple((float(x), float(y)) for x in grid for y in grid)
+    )
+    result = fit_place_field_decoder(trial, position, config=PlaceFieldDecoderConfig(decode_filter="nonlinear"))
+
+    time = np.asarray(trial.covarColl.getCov(0).time, dtype=float).reshape(-1)
+    bin_centres = (np.arange(result.decoding_error.size) + 0.5) * result.bin_width_s
+    truth = np.column_stack([np.interp(bin_centres, time, position[:, k]) for k in range(2)])
+    half_width = 1.96 * np.sqrt(np.diagonal(result.decoded_covariance, axis1=1, axis2=2))
+    coverage = np.mean(np.abs(result.decoded_position - truth) < half_width)
+    constant_guess = np.mean(np.linalg.norm(truth - truth.mean(axis=0), axis=1))
+
+    assert result.mean_decoding_error < 0.5 * constant_guess
+    assert coverage > 0.88
+
+
 # ---------------------------------------------------------------------
 # 3. Silent-cell handling
 # ---------------------------------------------------------------------
