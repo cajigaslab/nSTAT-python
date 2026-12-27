@@ -147,9 +147,12 @@ extras:
       the animal's heading, and ten noisy channels read it out. A CLDS
       (:mod:`nstat.extras.latents.clds`) with a periodic basis is compared
       with a constant linear system on held-out trials at 2, 5, 10 and 20
-      training trials. The simulated data come from the CLDS model class.
+      training trials. The ring is then recovered from Poisson spike counts
+      at 1 and 0.05 spikes per bin. The simulated data come from the CLDS
+      model class.
     figures:
       - filename: fig01_ring_recovery.png
+      - filename: fig02_sparse_counts.png
 
   - demo_id: latents_gpfa
     name: latents_gpfa_demo

@@ -903,12 +903,17 @@ Python projects" table in `README.md` for install commands.
   from `Trial` objects.  `CLDSConfig` needs `state_dim` and a
   `dynamics_basis`: `PeriodicBasis` (angles), `IntervalBasis` (bounded
   variables), `ProductBasis` (several columns) or `ConstantBasis`.
+- **Spike counts.**  `CLDSConfig(..., observation_model="poisson")` takes raw
+  counts (`transform="count"` in the adapter).  The state posterior is the
+  best Gaussian approximation, so likelihoods are lower bounds and are not
+  comparable with the Gaussian model's.  Prefer it for sparse spikes.
 - **What to compare.**  State coordinates are arbitrary: use
   `eigenvalues(u)`, `log_likelihood` and `co_smooth` across fits, not raw
   `A(u)` or `C(u)`.  Always fit a `ConstantBasis` baseline.
 - **Provenance.**  Written from the paper.  The authors' repository had no
-  license when this was added; do not copy from it.
-- **Not included.**  Poisson observations, missing data, uncertainty on the
+  license when this was added; do not copy from it.  The Poisson model is
+  not in the paper.
+- **Not included.**  Missing data, spike history, uncertainty on the
   parameters.  Details in
   [`docs/extras/latents_clds.md`](docs/extras/latents_clds.md).
 
