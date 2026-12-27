@@ -1419,7 +1419,7 @@ class DecodingAlgorithms:
                 lambda_delta[cell_index, 0] = float(cif.evalLambdaDelta(x_vec, idx, None))
                 sum_val_vec += observed[cell_index] * np.asarray(cif.evalGradientLog(x_vec, idx, None), dtype=float).reshape(-1)
                 sum_val_vec -= np.asarray(cif.evalGradient(x_vec, idx, None), dtype=float).reshape(-1)
-                sum_val_mat -= np.asarray(cif.evalJacobianLog(x_vec, idx, None), dtype=float)
+                sum_val_mat -= observed[cell_index] * np.asarray(cif.evalJacobianLog(x_vec, idx, None), dtype=float)
                 sum_val_mat += np.asarray(cif.evalJacobian(x_vec, idx, None), dtype=float)
             elif cif.historyMat.size == 0:
                 # Edge case: History object attached but no spike train ever
@@ -1435,13 +1435,13 @@ class DecodingAlgorithms:
                 lambda_delta[cell_index, 0] = float(cif.evalLambdaDelta(x_vec, idx, nst))
                 sum_val_vec += observed[cell_index] * np.asarray(cif.evalGradientLog(x_vec, idx, nst), dtype=float).reshape(-1)
                 sum_val_vec -= np.asarray(cif.evalGradient(x_vec, idx, nst), dtype=float).reshape(-1)
-                sum_val_mat -= np.asarray(cif.evalJacobianLog(x_vec, idx, nst), dtype=float)
+                sum_val_mat -= observed[cell_index] * np.asarray(cif.evalJacobianLog(x_vec, idx, nst), dtype=float)
                 sum_val_mat += np.asarray(cif.evalJacobian(x_vec, idx, nst), dtype=float)
             else:
                 lambda_delta[cell_index, 0] = float(cif.evalLambdaDelta(x_vec, idx))
                 sum_val_vec += observed[cell_index] * np.asarray(cif.evalGradientLog(x_vec, idx), dtype=float).reshape(-1)
                 sum_val_vec -= np.asarray(cif.evalGradient(x_vec, idx), dtype=float).reshape(-1)
-                sum_val_mat -= np.asarray(cif.evalJacobianLog(x_vec, idx), dtype=float)
+                sum_val_mat -= observed[cell_index] * np.asarray(cif.evalJacobianLog(x_vec, idx), dtype=float)
                 sum_val_mat += np.asarray(cif.evalJacobian(x_vec, idx), dtype=float)
 
         if _is_empty_value(WuConv):

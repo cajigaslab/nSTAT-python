@@ -1,5 +1,22 @@
 # Release Notes
 
+## Unreleased
+
+**Fixed** (`DecodingAlgorithms`; results change for the decoders that take
+CIF objects)
+
+- `PPDecode_update` weights the curvature of the log-intensity by the spike
+  count, as in Eden et al. (2004) and in MATLAB. It used to add the curvature
+  in every bin, also without a spike. The posterior covariance was then too
+  small, and the estimate lagged behind the stimulus. Every release since
+  v0.2.0 has this error.
+- Affected: `PPDecodeFilter` and `PPHybridFilter`, and
+  `fit_place_field_decoder` with `decode_filter="nonlinear"`, for binomial
+  CIFs and for Poisson CIFs whose log-intensity is not linear in the state
+  (place fields). The `...Linear` decoders do not change.
+- In the `StimulusDecode2D` notebook the decoding error falls from 0.60 to
+  0.34. That notebook and `DecodingExampleWithHist` have new figures.
+
 ## v0.6.1 — 2026-12-01
 
 Maintenance release. No change to the numerical behaviour of the core
