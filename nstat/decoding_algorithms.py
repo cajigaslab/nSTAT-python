@@ -80,6 +80,28 @@ def _symmetrize(matrix: np.ndarray) -> np.ndarray:
     return 0.5 * (matrix + matrix.T)
 
 
+def _warn_if_covariance_is_invalid(W_u: np.ndarray, caller: str) -> None:
+    """Warn when posterior covariances ``W_u[:, :, k]`` are not positive definite.
+
+    The second-order update of a point-process filter subtracts information
+    where ``λΔ`` is concave, for example while a cell stays silent near the
+    centre of its place field.  With few cells this can exceed the information
+    in the prediction.  MATLAB returns the same matrices without a message.
+    """
+    W = np.moveaxis(W_u, -1, 0)
+    valid = np.isfinite(W).all(axis=(1, 2))
+    eigenvalues = np.linalg.eigvalsh(W[valid])
+    valid[valid] = eigenvalues[:, 0] >= -1e-8 * np.abs(eigenvalues).max(axis=1)
+    if not valid.all():
+        warnings.warn(
+            f"{caller}: the posterior covariance is not positive definite at {np.sum(~valid)} of {valid.size} "
+            f"time steps (first at index {np.argmin(valid)}). Estimates near these steps are not reliable. "
+            "The spikes carry too little information for this model; use more cells or a smaller Q.",
+            RuntimeWarning,
+            stacklevel=3,
+        )
+
+
 # State-space GLM (PPSS) regularization. High-rate / bursting units, or sparse
 # unit-impulse basis bins, drive the observed-information matrix to extreme
 # conditioning (lambdaDelta up to e^30 ~ 1e13). The bare invert-then-eigh update
@@ -1343,6 +1365,7 @@ class DecodingAlgorithms:
                 Wconv,
             )
 
+        _warn_if_covariance_is_invalid(W_u, "PPDecodeFilter")
         empty_vec = np.array([], dtype=float)
         empty_cov = np.zeros((0, 0, 0), dtype=float)
         return x_p, W_p, x_u, W_u, empty_vec, empty_cov, empty_vec, empty_cov
@@ -1521,7 +1544,7 @@ class DecodingAlgorithms:
                 lambda_delta[cell_index, 0] = float(cif.evalLambdaDelta(x_vec, idx, None))
                 sum_val_vec += observed[cell_index] * np.asarray(cif.evalGradientLog(x_vec, idx, None), dtype=float).reshape(-1)
                 sum_val_vec -= np.asarray(cif.evalGradient(x_vec, idx, None), dtype=float).reshape(-1)
-                sum_val_mat -= np.asarray(cif.evalJacobianLog(x_vec, idx, None), dtype=float)
+                sum_val_mat -= observed[cell_index] * np.asarray(cif.evalJacobianLog(x_vec, idx, None), dtype=float)
                 sum_val_mat += np.asarray(cif.evalJacobian(x_vec, idx, None), dtype=float)
             elif cif.historyMat.size == 0:
                 # Edge case: History object attached but no spike train ever
@@ -1537,13 +1560,13 @@ class DecodingAlgorithms:
                 lambda_delta[cell_index, 0] = float(cif.evalLambdaDelta(x_vec, idx, nst))
                 sum_val_vec += observed[cell_index] * np.asarray(cif.evalGradientLog(x_vec, idx, nst), dtype=float).reshape(-1)
                 sum_val_vec -= np.asarray(cif.evalGradient(x_vec, idx, nst), dtype=float).reshape(-1)
-                sum_val_mat -= np.asarray(cif.evalJacobianLog(x_vec, idx, nst), dtype=float)
+                sum_val_mat -= observed[cell_index] * np.asarray(cif.evalJacobianLog(x_vec, idx, nst), dtype=float)
                 sum_val_mat += np.asarray(cif.evalJacobian(x_vec, idx, nst), dtype=float)
             else:
                 lambda_delta[cell_index, 0] = float(cif.evalLambdaDelta(x_vec, idx))
                 sum_val_vec += observed[cell_index] * np.asarray(cif.evalGradientLog(x_vec, idx), dtype=float).reshape(-1)
                 sum_val_vec -= np.asarray(cif.evalGradient(x_vec, idx), dtype=float).reshape(-1)
-                sum_val_mat -= np.asarray(cif.evalJacobianLog(x_vec, idx), dtype=float)
+                sum_val_mat -= observed[cell_index] * np.asarray(cif.evalJacobianLog(x_vec, idx), dtype=float)
                 sum_val_mat += np.asarray(cif.evalJacobian(x_vec, idx), dtype=float)
 
         if _is_empty_value(WuConv):
@@ -2385,6 +2408,8 @@ class DecodingAlgorithms:
                 )
             W[:, :, time_index] = _symmetrize(mixed_global_cov)
 
+        for model_index in range(n_models):
+            _warn_if_covariance_is_invalid(W_u[model_index], f"PPHybridFilter, model {model_index + 1}")
         return S_est, X, W, MU_u, X_s, W_s, pNGivenS
 
     # ------------------------------------------------------------------

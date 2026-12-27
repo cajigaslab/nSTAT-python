@@ -1377,6 +1377,24 @@ Schema for each entry:
 
 ---
 
+### Python port defect (fixed): PPDecode_update added the curvature of the log-intensity in bins without a spike
+
+- **MATLAB location:** `+nstat/+decoding/PPAF.m` `PPDecode_update` (read at `cajigaslab/nSTAT@25c99e7`; the line is the same in the first commit of 2013)
+- **Defect class:** Python port defect (fixed)
+- **MATLAB behavior:** `sumValMat = sumValMat - dN(C,end)*lambda{C}.evalJacobianLog(...)' + lambda{C}.evalJacobian(...)'`.
+- **Correct behavior:** As MATLAB. The observation information is minus the second derivative of `dN*log(lambda) - lambda` (Eden et al. 2004), so the log-intensity term counts once per spike.
+- **Python implementation:**
+  - The port left out `dN(C,end)` when the function was added (`5e8f71f`, 2026-03-07). The posterior covariance was too small for binomial CIFs and for Poisson CIFs whose log-intensity is not linear in the state.
+  - Fixed in all three branches (no history, history without a spike train, history matrix). Checked by running the MATLAB source in GNU Octave 8.4 with a stand-in for the `CIF` class, which needs the Symbolic Math Toolbox: `PPDecodeFilter` and `PPHybridFilter` agree to 2e-15 on simulated place cells. Tests: `tests/test_ppdecode_update_curvature.py`.
+  - The gold fixtures did not show it because their CIFs are Poisson and linear in the state, where the term is zero.
+  - With the right curvature the decoder can leave the region of the place fields when few cells are observed. The CIF derivatives of `log(lambda)` were 0/0 there, because the port did not simplify them as MATLAB does (`CIF.m`, `simplify(jacobian(log(lambdaDelta), stimVars))`). `nstat/cif.py` now builds them from `lambda` and `1 - lambda`. Tests: `tests/test_cif_derivatives.py`.
+  - With few place cells the update can return a covariance that is not positive definite, in MATLAB as well (39 of 3000 bins for the three-cell trial of `tests/extras/test_decoding_place_field.py`; both agree to 1e-9). Python keeps the values and adds a `RuntimeWarning`.
+- **Fixture impact:** none
+- **Discovered:** comparison with the MATLAB source / 2026-12-27
+- **Upstream status:** n/a
+
+---
+
 ## Reviewer checklist for parity-affecting PRs
 
 - [ ] Every modified gold fixture has a defects-ledger entry

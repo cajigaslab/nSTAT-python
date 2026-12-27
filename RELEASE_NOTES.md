@@ -37,6 +37,29 @@ states of different scale, such as position, velocity and acceleration)
   1.1 cm on average over the 20 simulations. The published figures were made
   before v0.5.6 and are correct.
 
+**Fixed** (`DecodingAlgorithms`; results change for the decoders that take
+CIF objects)
+
+- `PPDecode_update` weights the curvature of the log-intensity by the spike
+  count, as in Eden et al. (2004) and in MATLAB. It used to add the curvature
+  in every bin, also without a spike. The posterior covariance was then too
+  small, and the estimate lagged behind the stimulus. Every release since
+  v0.2.0 has this error.
+- Affected: `PPDecodeFilter` and `PPHybridFilter`, and
+  `fit_place_field_decoder` with `decode_filter="nonlinear"`, for binomial
+  CIFs and for Poisson CIFs whose log-intensity is not linear in the state
+  (place fields). The `...Linear` decoders do not change.
+- In the `StimulusDecode2D` notebook the decoding error falls from 0.60 to
+  0.34. That notebook and `DecodingExampleWithHist` have new figures.
+- `CIF.evalGradientLog` and `CIF.evalJacobianLog` no longer return NaN when
+  the intensity is so small that it is stored as zero, for example far from a
+  place field. The derivatives are computed in a form that stays exact there,
+  which is also about four times faster.
+- `PPDecodeFilter` and `PPHybridFilter` issue a `RuntimeWarning` when a
+  posterior covariance is not positive definite. With place fields this can
+  happen when only a few cells are decoded. MATLAB returns the same values
+  without a message.
+
 ## v0.6.1 — 2026-12-01
 
 Maintenance release. No change to the numerical behaviour of the core
