@@ -21,6 +21,22 @@ results change)
 - `PPDecodeFilterLinear`, `PPHybridFilterLinear` and `PPHybridFilter` with a
   fixed target now agree with the MATLAB source to 3e-13 (run in GNU Octave).
 
+**Fixed** (`DecodingAlgorithms`; results change for models with three or more
+states of different scale, such as position, velocity and acceleration)
+
+- The PPAF and PPHF prediction step no longer skips the covariance
+  prediction for such models. `PPDecode_predict` keeps the previous
+  covariance when the predicted one is singular. Since v0.5.6 it judged this
+  by the determinant, which is also tiny when the states only differ in
+  scale. It uses the condition number again, as MATLAB does (`rcond`).
+- Affected: `PPHybridFilterLinear`, `PPHybridFilter`, `PPDecodeFilter`,
+  `PP_fixedIntervalSmoother`, and `PPDecodeFilterLinear` with a reach
+  target. `PPDecodeFilterLinear` without a target was not affected.
+- In paper Example 5 without a target, the hybrid filter did not follow the
+  reach: the position error was 9.1 cm RMS in every simulation. It is now
+  1.1 cm on average over the 20 simulations. The published figures were made
+  before v0.5.6 and are correct.
+
 ## v0.6.1 — 2026-12-01
 
 Maintenance release. No change to the numerical behaviour of the core
