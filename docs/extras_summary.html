@@ -252,7 +252,7 @@
     <tr><td><code>[spatial-gp]</code></td><td>gpflow (incl. TensorFlow)</td><td><code>extras.spatial</code> GP-backend LGCP path</td></tr>
     <tr><td><code>[hawkes]</code></td><td>tick</td><td><code>extras.spatial.hawkes_bridge</code></td></tr>
     <tr><td><code>[dpp]</code></td><td>DPPy</td><td><code>extras.spatial.dpp_bridge</code></td></tr>
-    <tr><td>none (core)</td><td>numpy, scipy (already required)</td><td><code>extras.decoding.place_field_decoder</code>, <code>extras.continuous_cif</code>, <code>extras.matlab_rng</code>, and the core of <code>extras.spatial</code></td></tr>
+    <tr><td>none (core)</td><td>numpy, scipy (already required)</td><td><code>extras.decoding.place_field_decoder</code>, <code>extras.latents.clds</code>, <code>extras.continuous_cif</code>, <code>extras.matlab_rng</code>, and the core of <code>extras.spatial</code></td></tr>
     <tr><td><code>[all-extras]</code></td><td>Every functional group above <em>except</em> <code>[dynamax]</code>, <code>[clusterless]</code>, <code>[spatial-gp]</code>, <code>[hawkes]</code>, <code>[dpp]</code>, and <code>[latents]</code></td><td>One-shot install (heavy opt-outs documented in <code>tests/test_pyproject_consistency.py::HEAVY_OPT_OUT_OF_ALL_EXTRAS</code>)</td></tr>
   </tbody>
 </table>
@@ -409,6 +409,17 @@ mean, lo, hi = fit.rate_map(level=0.90)   # log-normal credible band</code></pre
 result = fit_gpfa(spike_trains, config=GPFAConfig(x_dim=2), seed=0)
 result.latent_trajectories   # list of (n_bins, x_dim) arrays</code></pre>
   <p class="badge">Details: <a href="extras/latents_gpfa.html">latents_gpfa.html</a> · Demo: <a href="https://github.com/cajigaslab/nSTAT-python/blob/main/examples/extras/latents_gpfa_demo.py"><code>latents_gpfa_demo.py</code></a></p>
+</div>
+
+<div class="bridge-card">
+  <h4><span class="tier-tag d">D</span> nstat.extras.latents.clds</h4>
+  <p class="install"><code>pip install nstat-toolbox</code> (core, no extra)</p>
+  <p>Conditionally linear dynamical systems (Geadah et al. 2025): latent dynamics that are linear given a covariate such as heading or reach angle, and vary smoothly with it. Exact Kalman smoothing and closed-form EM for Gaussian observations. Pure Python-only extension, no MATLAB nSTAT counterpart.</p>
+  <pre><code>from nstat.extras.latents import CLDSConfig, PeriodicBasis, fit_clds
+
+fit = fit_clds(ys, headings, config=CLDSConfig(state_dim=2, dynamics_basis=PeriodicBasis()))
+fit.eigenvalues(grid), fit.fixed_points(grid)</code></pre>
+  <p class="badge">Details: <a href="extras/latents_clds.html">latents_clds.html</a> · Demo: <a href="https://github.com/cajigaslab/nSTAT-python/blob/main/examples/extras/latents_clds_demo.py"><code>latents_clds_demo.py</code></a></p>
 </div>
 
 <div class="bridge-card">

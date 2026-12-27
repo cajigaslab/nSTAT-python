@@ -70,6 +70,7 @@ EXPECTED_DOC_STEM_FOR_BRIDGE = {
     "modulated_renewal": "spatial_point_processes",
     # latents/
     "gpfa_bridge": "latents_gpfa",
+    "clds": "latents_clds",
 }
 
 
@@ -390,6 +391,7 @@ def test_every_help_file_links_to_its_example_script() -> None:
         "decoding_clusterless": "decoding_clusterless_demo",
         "decoding_place_field": "decoding_place_field_demo",
         "latents_gpfa": "latents_gpfa_demo",
+        "latents_clds": "latents_clds_demo",
     }
     missing_links: list[tuple[str, str]] = []
     for doc_stem, example_stem in DOC_TO_EXAMPLE.items():

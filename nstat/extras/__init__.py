@@ -24,8 +24,9 @@ Seven subpackages ship today:
   extend nSTAT's PPAF / PPHF mathematics, including **clusterless**
   marked point-process decoding via **replay_trajectory_classification**,
   and the pure-core place-field decoder wrapper.
-- :mod:`nstat.extras.latents` — latent-dynamics bridges, currently
-  Gaussian-Process Factor Analysis (GPFA) via **Elephant**.
+- :mod:`nstat.extras.latents` — latent-dynamics models: Gaussian-Process
+  Factor Analysis (GPFA) via **Elephant**, and conditionally linear
+  dynamical systems (CLDS), which need only NumPy / SciPy.
 - :mod:`nstat.extras.spatial` — spatial and spatiotemporal point-process
   methods (log-Gaussian Cox processes, spatial / marked goodness-of-fit,
   Hawkes and cluster-Cox models); the core needs only NumPy / SciPy, and

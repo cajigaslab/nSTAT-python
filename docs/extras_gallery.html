@@ -9,7 +9,7 @@
 <p class="muted">Every <code>examples/extras/*_demo.py</code> script registered in <code>examples/extras/manifest.yml</code>, with the figure outputs each demo produces (when applicable) and a short description of what every figure shows.  Auto-generated from <code>tools/extras_build/extras_descriptions.yml</code> — re-render with <code>python tools/extras_build/build_extras_gallery.py</code> after editing the descriptions.</p>
 </header>
 <nav class="toc"><strong>Demos:</strong> 
-<a href="#continuous_cif">continuous_cif</a> · <a href="#decoding_clusterless">decoding_clusterless</a> · <a href="#decoding_place_field">decoding_place_field</a> · <a href="#em_dynamax">em_dynamax</a> · <a href="#interop_neo">interop_neo</a> · <a href="#interop_pynapple">interop_pynapple</a> · <a href="#interop_nwb">interop_nwb</a> · <a href="#latents_gpfa">latents_gpfa</a> · <a href="#metrics_spike_distances">metrics_spike_distances</a> · <a href="#modulated_renewal_microelectrode">modulated_renewal_microelectrode</a> · <a href="#spatial_cluster_cox">spatial_cluster_cox</a> · <a href="#spatial_gibbs">spatial_gibbs</a> · <a href="#spatial_gof_ecog">spatial_gof_ecog</a> · <a href="#spatial_hawkes_ecog">spatial_hawkes_ecog</a> · <a href="#spatial_stlgcp_microelectrode">spatial_stlgcp_microelectrode</a> · <a href="#validation_nemos">validation_nemos</a> · <a href="#validation_pykalman">validation_pykalman</a> · <a href="#validation_statsmodels">validation_statsmodels</a></nav>
+<a href="#continuous_cif">continuous_cif</a> · <a href="#decoding_clusterless">decoding_clusterless</a> · <a href="#decoding_place_field">decoding_place_field</a> · <a href="#em_dynamax">em_dynamax</a> · <a href="#interop_neo">interop_neo</a> · <a href="#interop_pynapple">interop_pynapple</a> · <a href="#interop_nwb">interop_nwb</a> · <a href="#latents_clds">latents_clds</a> · <a href="#latents_gpfa">latents_gpfa</a> · <a href="#metrics_spike_distances">metrics_spike_distances</a> · <a href="#modulated_renewal_microelectrode">modulated_renewal_microelectrode</a> · <a href="#spatial_cluster_cox">spatial_cluster_cox</a> · <a href="#spatial_gibbs">spatial_gibbs</a> · <a href="#spatial_gof_ecog">spatial_gof_ecog</a> · <a href="#spatial_hawkes_ecog">spatial_hawkes_ecog</a> · <a href="#spatial_stlgcp_microelectrode">spatial_stlgcp_microelectrode</a> · <a href="#validation_nemos">validation_nemos</a> · <a href="#validation_pykalman">validation_pykalman</a> · <a href="#validation_statsmodels">validation_statsmodels</a></nav>
 <section class="example" id="continuous_cif">
 <h2>Continuous-time CIF simulator — filtered stimulus drive + inhibitory self-history</h2>
 <p><strong>Question:</strong> Does a continuous LTI stimulus filter integrated with scipy.signal.lsim reproduce closed-form linear-systems-theory filtering, and does a nonzero continuous self-history feedback filter measurably regularize spiking relative to no history?</p>
@@ -502,6 +502,59 @@ warning. This demo does not download AJILE12 or any other DANDI
 dataset.</p>
 <p><strong>Run:</strong> <code>python examples/extras/interop_nwb_demo.py</code> · <a href="https://github.com/cajigaslab/nSTAT-python/blob/main/examples/extras/interop_nwb_demo.py">Script</a></p>
 <div class="placeholder">(no figure output — this is a text-based validation/interop demo; run the script for console output)</div>
+</section>
+<section class="example" id="latents_clds">
+<h2>Head-direction ring recovered with a conditionally linear dynamical system (Geadah et al. 2025)</h2>
+<p><strong>Question:</strong> Can a model that is linear once the heading is known recover how latent dynamics change with heading, and how many trials does it need?</p>
+<p><strong>Goal:</strong> Show how to fit and read a CLDS, and check that it recovers known
+heading-dependent dynamics from a few trials. The data satisfy the
+model's assumptions, so this tests the estimator, not whether CLDS
+suits a given recording.</p>
+<p class="muted">Simulates a head-direction ring: at each heading the latent state decays
+at once along the radial direction and slowly along the tangent, toward
+a fixed point on the unit circle (the synthetic experiment of Geadah et
+al. 2025, with a readout that does not depend on heading). Fits a CLDS
+with a periodic basis and a constant linear system to the same trials,
+then scores both on 20 held-out trials.</p>
+<p><strong>Run:</strong> <code>python examples/extras/latents_clds_demo.py --export-figures</code> · <a href="https://github.com/cajigaslab/nSTAT-python/blob/main/examples/extras/latents_clds_demo.py">Script</a></p>
+<div class="gallery">
+<figure><img src="figures/extras/latents_clds/fig01_ring_recovery.png" alt="fig01_ring_recovery.png" loading="lazy"><figcaption><strong>fig01_ring_recovery.png</strong><br>Left: true and recovered fixed points after mapping the arbitrary
+latent axes onto the true ones. Middle: three entries of A(heading),
+true (pale) and recovered. Right: held-out log-likelihood gain of the
+CLDS over a constant linear system against the number of training
+trials.</figcaption><div class="analysis">The recovered dynamics follow the true ones around the circle. Fixed
+points deviate most, because the slow tangential eigenvalue of 0.9
+multiplies small errors in b by up to ten. Most of the held-out gain
+is present by five trials.</div><details class="code-detail"><summary>Show generating code</summary><pre><code class="language-python">fig, (ax_ring, ax_A, ax_gain) = plt.subplots(1, 3, figsize=(13, 4.2))
+ax_ring.plot(*ring.T, color=&quot;0.6&quot;, lw=4, label=&quot;true&quot;)
+ax_ring.plot(*ring_fit.T, color=&quot;tab:blue&quot;, lw=1.8, label=&quot;CLDS&quot;)
+ax_ring.set(
+    xlabel=&quot;latent 1&quot;, ylabel=&quot;latent 2&quot;, aspect=&quot;equal&quot;,
+    title=f&quot;Fixed points, {max(TRIAL_COUNTS)} trials&quot;,
+)
+ax_ring.legend(loc=&quot;center&quot;)
+
+entries = ((0, 0, &quot;tab:blue&quot;), (0, 1, &quot;tab:orange&quot;), (1, 1, &quot;tab:green&quot;))
+for i, j, color in entries:
+    ax_A.plot(np.degrees(grid), A_true[:, i, j], color=color, lw=4, alpha=0.35)
+    ax_A.plot(np.degrees(grid), A_fit[:, i, j], color=color, lw=1.5, label=f&quot;A{i + 1}{j + 1}&quot;)
+ax_A.set(
+    xlabel=&quot;heading (degrees)&quot;, ylabel=&quot;entry of A&quot;, xticks=[0, 90, 180, 270, 360],
+    title=&quot;Dynamics matrix: true (pale) and CLDS&quot;,
+)
+ax_A.legend(ncol=3, loc=&quot;lower center&quot;, bbox_to_anchor=(0.5, 0.0), fontsize=8)
+ax_A.set_ylim(-0.85, 1.05)
+
+ax_gain.plot(TRIAL_COUNTS, gains, &quot;o-&quot;, color=&quot;tab:blue&quot;)
+ax_gain.set(
+    xlabel=&quot;training trials&quot;, ylabel=&quot;held-out gain (nats per bin)&quot;,
+    xticks=TRIAL_COUNTS, title=&quot;CLDS minus constant linear system&quot;,
+)
+ax_gain.set_ylim(0, 1.15 * max(gains))
+for ax in (ax_ring, ax_A, ax_gain):
+    ax.spines[[&quot;top&quot;, &quot;right&quot;]].set_visible(False)
+fig.tight_layout()</code></pre></details></figure>
+</div>
 </section>
 <section class="example" id="latents_gpfa">
 <h2>Single-trial rotational motor-cortical manifold recovery via GPFA (Yu et al. 2009; Churchland et al. 2012)</h2>
