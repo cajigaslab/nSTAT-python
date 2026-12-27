@@ -202,6 +202,31 @@ def _reshape_square(result, size: int) -> np.ndarray:
     return arr
 
 
+def _intensity_derivatives(eta, symbols: Sequence[sp.Symbol], fit_type: str) -> tuple[sp.Matrix, ...]:
+    """Derivatives of ``λΔ`` and ``log(λΔ)`` with respect to *symbols*.
+
+    Returns ``(gradient, gradient_log, hessian, hessian_log)``.  They are
+    written with ``λΔ`` and ``1 - λΔ`` so that they stay finite for every
+    ``η``.  Differentiating ``log(exp(η) / (1 + exp(η)))`` as it stands gives
+    0/0 once ``exp(η)`` underflows, for example far from a place field.
+    MATLAB's ``CIF`` calls ``simplify``, which cancels the two factors.
+    """
+    grad = sp.Matrix([sp.diff(eta, symbol) for symbol in symbols])
+    hess = sp.hessian(eta, symbols)
+    outer = grad * grad.T
+    if fit_type == "poisson":
+        lam = sp.exp(eta)
+        return lam * grad, grad, lam * (hess + outer), hess
+    lam, one_minus_lam = 1 / (1 + sp.exp(-eta)), 1 / (1 + sp.exp(eta))
+    slope = lam * one_minus_lam
+    return (
+        slope * grad,
+        one_minus_lam * grad,
+        slope * (hess + (one_minus_lam - lam) * outer),
+        one_minus_lam * hess - slope * outer,
+    )
+
+
 def _compile_cif_surface(
     beta: np.ndarray,
     xnames: Sequence[str] | None,
@@ -241,30 +266,23 @@ def _compile_cif_surface(
     eta_hist = eta + hist_term
     eta_gamma = eta + gamma_term
 
-    if str(fit_type).lower() == "binomial":
+    link = str(fit_type).lower()
+    if link == "binomial":
         lambda_expr = sp.exp(eta_hist) / (1 + sp.exp(eta_hist))
         lambda_gamma_expr = sp.exp(eta_gamma) / (1 + sp.exp(eta_gamma))
-    elif str(fit_type).lower() == "poisson":
+    elif link == "poisson":
         lambda_expr = sp.exp(eta_hist)
         lambda_gamma_expr = sp.exp(eta_gamma)
     else:
         return None
 
-    gradient_expr = sp.Matrix([sp.diff(lambda_expr, symbol) for symbol in stim_symbols]) if stim_symbols else sp.Matrix([])
-    gradient_log_expr = sp.Matrix([sp.diff(sp.log(lambda_expr), symbol) for symbol in stim_symbols]) if stim_symbols else sp.Matrix([])
-    jacobian_expr = sp.hessian(lambda_expr, stim_symbols) if stim_symbols else sp.Matrix([])
-    jacobian_log_expr = sp.hessian(sp.log(lambda_expr), stim_symbols) if stim_symbols else sp.Matrix([])
-
-    if gamma_symbols:
-        gradient_gamma_expr = sp.Matrix([sp.diff(lambda_gamma_expr, symbol) for symbol in gamma_symbols])
-        gradient_log_gamma_expr = sp.Matrix([sp.diff(sp.log(lambda_gamma_expr), symbol) for symbol in gamma_symbols])
-        jacobian_gamma_expr = sp.hessian(lambda_gamma_expr, gamma_symbols)
-        jacobian_log_gamma_expr = sp.hessian(sp.log(lambda_gamma_expr), gamma_symbols)
-    else:
-        gradient_gamma_expr = sp.Matrix([])
-        gradient_log_gamma_expr = sp.Matrix([])
-        jacobian_gamma_expr = sp.Matrix([])
-        jacobian_log_gamma_expr = sp.Matrix([])
+    no_derivatives = (sp.Matrix([]),) * 4
+    gradient_expr, gradient_log_expr, jacobian_expr, jacobian_log_expr = (
+        _intensity_derivatives(eta_hist, stim_symbols, link) if stim_symbols else no_derivatives
+    )
+    gradient_gamma_expr, gradient_log_gamma_expr, jacobian_gamma_expr, jacobian_log_gamma_expr = (
+        _intensity_derivatives(eta_gamma, gamma_symbols, link) if gamma_symbols else no_derivatives
+    )
 
     args = independent_symbols + hist_symbols
     gamma_args = independent_symbols + hist_symbols + gamma_symbols
