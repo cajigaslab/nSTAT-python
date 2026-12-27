@@ -5,21 +5,38 @@
 **Fixed** (`DecodingAlgorithms`, only when a reach target `yT` is given;
 results change)
 
+- All four decoders count the pull toward the target once. Each prediction
+  used a transition matrix that already holds the pull, and then added the
+  pull and its covariance again. The prior given the target also left out
+  `A`. The error comes from the MATLAB source, where it dates from 2013; the
+  same correction is in cajigaslab/nSTAT#145. Without informative spikes the
+  decoders now return the exact distribution of the path given the target.
+- In paper Example 5 the target made decoding worse. Now it helps. Position
+  error (RMS) over 20 simulated reaches: 1.07 cm with the target and 3.61 cm
+  without it for the adaptive filter (5.06 cm with the target before),
+  0.53 cm and 1.29 cm for the hybrid filter until the hand arrives (4.39 cm
+  before).
 - `PPHybridFilter` uses `yT` and `PiT`. It used to discard them without
   warning. The update stays CIF-based, so nonlinear intensities work with a
   target. `estimateTarget=1` now raises `NotImplementedError`, as in
   `PPHybridFilterLinear`, and `PiT` or `estimateTarget` without `yT` raises
   `ValueError`.
-- `PPDecodeFilterLinear` and `PPDecodeFilter` with a fixed target decode
-  again. Since v0.5.0 each prediction overwrote the current step instead of
-  filling the next one, so later steps were decoded from a zero state. The
-  first prediction uses the first slice of the modified dynamics and noise, as
-  MATLAB does since March 2026 (`cajigaslab/nSTAT@3ffebd5`).
-- `PPHybridFilterLinear` with a target uses the backward transition of the
-  previous step, as before v0.5.0. The change is small when `A` is close to
-  the identity.
-- `PPDecodeFilterLinear`, `PPHybridFilterLinear` and `PPHybridFilter` with a
-  fixed target now agree with the MATLAB source to 3e-13 (run in GNU Octave).
+- `PPDecodeFilter` with a target evaluates its CIF objects, so place fields
+  work with a target. It used to hand over to `PPDecodeFilterLinear`. If
+  `Pi0` is left out, the prior covariance is now zero, as in MATLAB. It was
+  `Px0`.
+- `PPDecodeFilterLinear` and `PPDecodeFilter` with a target decode again.
+  Since v0.5.0 each prediction overwrote the current step instead of filling
+  the next one, so later steps were decoded from a zero state.
+- `A` and `Q` may vary over time together with a target.
+
+**Changed** (paper Example 5, hybrid decoding; `run_experiment6` and the
+`HybridFilterExample` notebook)
+
+- The hold noise uses the steps within each hold. It was taken across the
+  reach between the two holds. Only the movement model has a target, and the
+  goal-directed decode runs until the hand arrives (1.33 s). Its results are
+  NaN after that, and the error metrics cover the same steps.
 
 **Fixed** (`DecodingAlgorithms`; results change for models with three or more
 states of different scale, such as position, velocity and acceleration)

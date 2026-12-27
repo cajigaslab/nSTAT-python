@@ -88,11 +88,11 @@ map to:
 **Point-process adaptive filters (Section 2.5)**:
 
 - `DecodingAlgorithms.PPDecodeFilterLinear` — linear-CIF point-process
-  adaptive filter for continuous stimulus decoding. Supports goal-directed
-  decoding via backward information filter (Srinivasan et al. 2006) when
-  `yT` and `PiT` target parameters are provided.
+  adaptive filter for continuous stimulus decoding. With a reach target `yT`
+  for the last step (covariance `PiT`), the state model is conditioned on the
+  target (Srinivasan et al. 2006).
 - `DecodingAlgorithms.PPDecodeFilter` — general CIF version using symbolic
-  gradients/Jacobians.
+  gradients/Jacobians. Takes a reach target in the same way.
 - `DecodingAlgorithms.ComputeStimulusCIs` — stimulus confidence intervals
   via Monte Carlo sampling (dual-path: 4-D SSGLM cross-trial + 3-D smoother
   z-score).
@@ -106,8 +106,8 @@ map to:
 - `DecodingAlgorithms.PPHybridFilterLinear` — joint discrete/continuous state
   estimation combining point-process observations with a hidden Markov model
   over discrete states and Kalman filtering over continuous kinematics.
-  Supports goal-directed decoding via per-model backward information filters
-  when `yT` and `PiT` are provided.
+  A reach target (`yT`, `PiT`) can be given for all models or for some of
+  them.
 
 **Kalman and UKF filters**:
 

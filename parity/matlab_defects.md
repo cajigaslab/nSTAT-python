@@ -1347,17 +1347,34 @@ Schema for each entry:
 
 - **MATLAB location:** `+nstat/+decoding/PPAF.m` `PPDecodeFilterLinear`; `+nstat/+decoding/PPHF.m` `PPHybridFilterLinear` and `PPHybridFilter` (read at `cajigaslab/nSTAT@25c99e7`)
 - **Defect class:** Python port defect (fixed)
-- **MATLAB behavior:** Predicts step n+1 from the update at step n, with the backward transition `PhitT(:,:,n)` in the target offset. The first prediction uses slice 1 of `B` and `QT` (since `3ffebd5`, 2026-03-22).
-- **Correct behavior:** As MATLAB.
+- **MATLAB behavior:** Predicts step n+1 from the update at step n, with the backward transition `PhitT(:,:,n)` in the target offset, in all decoders.
+- **Correct behavior:** Steps as in MATLAB. The equations themselves are corrected in both toolboxes, see `reach-target-pull-counted-twice`.
 - **Python implementation:**
-  - The 0-based index migration (v0.5.0) shifted the fixed-target loop of `_ppdecode_filter_linear`: the prediction overwrote `x_p[:, n]` after it had been used, so every later state was decoded from zeros. Fixed. The first prediction used the last slice of `B` and `QT`, as MATLAB did before `3ffebd5`; it now uses the first.
-  - `PPHybridFilterLinear` read `Phi(n)` instead of `Phi(n-1)` in the target offset. Fixed.
-  - `PPHybridFilter` discarded `yT`, `PiT` and `estimateTarget`. It now shares `_hybrid_target_terms` and `_hybrid_predict` with the linear filter.
-  - Checked by running the MATLAB source in GNU Octave 8.4 on the inputs of `tests/test_goal_directed_decoding.py`: the three decoders agree to 3e-13, and the test holds the MATLAB values.
-  - Not matched, on purpose. (1) `PPDecodeFilter` with a target runs the linear filter. MATLAB's `PPDecodeFilter` has its own loop with slice n of `B` and `QT`, and differs from MATLAB's `PPDecodeFilterLinear` for the same model. (2) With `estimateTarget=1` MATLAB's target estimate never moves from `yT`: the augmented covariance is singular, so `PPDecode_predict` skips every covariance prediction.
+  - The 0-based index migration (v0.5.0) shifted the fixed-target loop of `_ppdecode_filter_linear`: the prediction overwrote `x_p[:, n]` after it had been used, so every later state was decoded from zeros. `PPHybridFilterLinear` read `Phi(n)` instead of `Phi(n-1)` in the target offset.
+  - `PPHybridFilter` discarded `yT`, `PiT` and `estimateTarget`. It now shares `_hybrid_target_terms` with the linear filter.
+  - `PPDecodeFilter` handed a target over to the linear filter, which only holds for CIFs that are linear in the state. It now evaluates its CIF objects, as MATLAB does.
 - **Fixture impact:** none
 - **Discovered:** development review and comparison with the MATLAB source / 2026-12-27
 - **Upstream status:** n/a
+
+---
+
+### Bug (upstream MATLAB): Decoding toward a reach target counted the pull toward the target twice
+
+- **MATLAB location:** `+nstat/+decoding/PPAF.m` `PPDecodeFilter`, `PPDecodeFilterLinear`; `+nstat/+decoding/PPHF.m` `PPHybridFilter`, `PPHybridFilterLinear` (read at `cajigaslab/nSTAT@25c99e7`; the same since the first commit of 2013)
+- **Defect class:** Bug (upstream MATLAB)
+- **MATLAB behavior:** The prediction is `B*x + ut`. `B` already holds the pull toward the target and `ut` adds it again, and so does an extra covariance term. The right offset `ft` is computed and never used. The prior given the target leaves out `A`. Three decoders use slice 1 of `B` and slice N of `QT` in every step, `PPDecodeFilter` uses the slices of the step before.
+- **Correct behavior:** Srinivasan et al. (2006), Eqs. 2.16 to 2.23. Given the target, `x_n = B_n x_(n-1) + G_n yT + e_n` with `G_n = Q_n Pi(n,T)^-1 phi(n,T)` and `e_n ~ N(0, QT_n)`. Without informative spikes a decoder must return the distribution of the path given the target.
+- **Python implementation:**
+  - `_reach_target_terms` in `nstat/decoding_algorithms.py`, used by all four decoders. It computes the same terms without the inverse of `A`, which loses precision when a state decays over a long recording.
+  - Tests: `tests/test_goal_directed_decoding.py` compares the decoders with the exact Gaussian distribution of the path given the target.
+  - MATLAB has the same correction in `nstat.decoding.internal.reachTargetTerms` (`cajigaslab/nSTAT@01b1650`). The two agree to 1e-14 for all four decoders, run in GNU Octave 8.4. Not run in MATLAB itself yet.
+  - Paper Example 5C had three set-up faults in both repositories: hold noise taken across the reach between the two holds, a target for the hold model, and a target time after the arrival. They are corrected in both.
+  - Known, and the same in both toolboxes: with `estimateTarget=1` the target estimate never moves from `yT`, because its starting covariance is zero. For a time-varying `A` or `Q` without a target, `PPDecodeFilter` and `PPDecodeFilterLinear` apply each slice one step late.
+- **Fixture impact:** none. No stored MATLAB output covers a reach target.
+- **Discovered:** comparison with an exact calculation / 2026-12-27
+- **Upstream status:** filed
+- **Upstream issue:** cajigaslab/nSTAT#145
 
 ---
 
