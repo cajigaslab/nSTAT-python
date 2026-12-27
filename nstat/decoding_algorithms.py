@@ -1359,23 +1359,14 @@ class DecodingAlgorithms:
         if Wconv is None or Wconv == []:
             Q_mat = _as_state_matrix(Q, dim)
             W_p = A_mat @ W_mat @ A_mat.T + Q_mat
-            # Matlab: if rcond(W_p) < eps or NaN, fall back to W_u.
-            # We mirror the singular/NaN guard cheaply: ``np.linalg.cond``
-            # (default 2-norm) calls SVD on every step and dominated the
-            # profile (~21% of total time @ 30k calls).  ``np.linalg.det``
-            # is a single LU and ~4x cheaper for small state matrices,
-            # while capturing the same ``rcond ≈ 0`` signal: a near-zero
-            # determinant relative to the matrix norm is exactly the
-            # condition rcond detects.  ``isfinite`` covers the NaN branch.
-            if not np.all(np.isfinite(W_p)):
+            # MATLAB: ``if rcond(W_p) < eps || isnan(rcond(W_p)), W_p = W_u``.
+            # Keep a condition number here.  A determinant is not a substitute:
+            # it also becomes tiny when the states only differ in scale
+            # (position, velocity, acceleration).  ``rcond`` is a 1-norm
+            # estimate.  ``cond`` gives inf for a singular W_p and NaN for a
+            # NaN W_p, and ``not >=`` is true for both.
+            if not 1.0 / np.linalg.cond(W_p, 1) >= np.finfo(float).eps:
                 W_p = W_mat.copy()
-            else:
-                det_W = np.linalg.det(W_p)
-                # Use Frobenius norm as the normalising scale so the test is
-                # invariant to the magnitude of W_p (matches rcond intent).
-                scale = float(np.sqrt(np.sum(W_p * W_p))) ** dim
-                if not np.isfinite(det_W) or (scale > 0 and abs(det_W) / scale < np.finfo(float).eps):
-                    W_p = W_mat.copy()
             W_p = _symmetrize(W_p)
         else:
             W_p = _symmetrize(_as_state_matrix(Wconv, dim))

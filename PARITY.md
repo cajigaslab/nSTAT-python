@@ -915,8 +915,10 @@ constraint, accepted and documented.
     1.23× → 0.08× (15.5×), `analysis_run_for_neuron` 2.58× → 0.18× (14.8×),
     `simulate_point_process` 0.14× → 0.08× (1.6×).
   - `pp_decode_filter_linear`: removed per-step `np.linalg.cond` (30,003 SVDs
-    per call — defensive guard with no MATLAB equivalent); inlined and
-    vectorized hot paths. 5.66× → 3.09×.
+    per call); inlined and vectorized hot paths. 5.66× → 3.09×. The guard
+    does have a MATLAB equivalent (`rcond` in `PPDecode_predict`), and it was
+    restored in `PPDecode_predict` in 2026-12 (see
+    `ppdecode-predict-determinant-test` in `parity/matlab_defects.md`).
 
 - **Iter 56 — Cold-cache verify + expand baseline.** Confirmed iter 55 wins
   were real, not cache artifacts. Discovered `kalman_filter` 1.81× had been

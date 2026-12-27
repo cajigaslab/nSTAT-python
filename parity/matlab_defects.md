@@ -1343,6 +1343,22 @@ Schema for each entry:
 
 ---
 
+### Python port defect (fixed): PPDecode_predict skipped the covariance prediction for states of different scale
+
+- **MATLAB location:** `+nstat/+decoding/PPAF.m` `PPDecode_predict` (read at `cajigaslab/nSTAT@25c99e7`)
+- **Defect class:** Python port defect (fixed)
+- **MATLAB behavior:** `W_p = A*W_u*A' + Q; condNum = rcond(W_p); if (condNum<eps || isnan(condNum)) W_p = W_u; end`.
+- **Correct behavior:** As MATLAB. Test the condition number, not the determinant: for variances of 1e-8, 1e-4 and 1 the determinant relative to the norm is below `eps` although `rcond` is 1e-8.
+- **Python implementation:**
+  - v0.5.6 (2026-06-19, performance pass "iter 55") replaced the condition number with `abs(det(W_p)) / norm(W_p)**n < eps`. With the position / velocity / acceleration model of paper Example 5 the hybrid filter without a target then kept the old covariance in half of its predictions and did not follow the reach.
+  - Fixed: `1 / np.linalg.cond(W_p, 1) >= eps` keeps the prediction. Checked by running the MATLAB source in GNU Octave 8.4: `PPHybridFilterLinear` agrees to 2e-14 on Example 5 and `PP_fixedIntervalSmoother` to 2e-13 on the same reach model. Tests: `tests/test_ppdecode_predict_covariance.py`.
+  - The existing gold fixtures did not show it because they use one or two states.
+- **Fixture impact:** none
+- **Discovered:** comparison with the MATLAB source / 2026-12-27
+- **Upstream status:** n/a
+
+---
+
 ## Reviewer checklist for parity-affecting PRs
 
 - [ ] Every modified gold fixture has a defects-ledger entry

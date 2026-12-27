@@ -413,6 +413,11 @@ iter_55_applied:
         `np.isfinite(W_pred[0,0])` NaN guard in the standard fast-path
         loop (semantic equivalent of MATLAB's rcond NaN branch for
         well-formed inputs).
+        CORRECTED 2026-12: the determinant check is not equivalent to
+        MATLAB's `rcond` for states of different scale, and it broke the
+        hybrid filter (parity/matlab_defects.yml:
+        ppdecode-predict-determinant-test).  `PPDecode_predict` uses
+        `np.linalg.cond(W_p, 1)` again.
       - Inlined `PPDecode_updateLinear` and `PPDecode_predict` bodies
         inside the no-target loop to remove ~7 wrapper-normalisation
         calls per step (`_as_state_matrix`, `_as_observation_matrix`,
