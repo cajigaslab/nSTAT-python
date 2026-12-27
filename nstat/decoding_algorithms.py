@@ -1160,17 +1160,80 @@ def _warn_mppco_deprecated(old: str, new: str) -> None:
     )
 
 
+def _reach_target_terms(A, Q, num_steps, x0, Pi0, yT, PiT):
+    """Condition a linear state model on a target for its last step.
+
+    The target is ``yT = x_N + v`` with ``v ~ N(0, PiT)`` (Srinivasan et al.,
+    Neural Comput 2006).  Given the target, the state still follows a linear
+    model::
+
+        x_n = B_n x_(n-1) + G_n yT + e_n,    e_n ~ N(0, R_n)
+
+        G_n = Q_n M_n' V_n^-1
+        B_n = A_n - G_n M_(n-1)
+        R_n = Q_n - G_n M_n Q_n
+
+    ``M_n`` carries the state of step ``n`` to the last step, and ``V_n`` is
+    the covariance of ``yT`` given the state of step ``n - 1``.  The paper
+    writes ``G_n`` as ``Q_n Pi(n,T)^-1 phi(n,T)``.  That is the same gain, but
+    it needs the inverse of ``A`` and loses its precision when a state decays
+    over a long recording.
+
+    Returns ``(B, R, G, x0, Pi0)``: the terms with the steps on the last axis,
+    and the prior given the target.
+    """
+    dim = x0.size
+    if yT.size != dim:
+        raise ValueError(f"yT must have one value per state: expected {dim}, got {yT.size}")
+    B = np.zeros((dim, dim, num_steps), dtype=float)
+    R = np.zeros_like(B)
+    G = np.zeros_like(B)
+    M = np.eye(dim, dtype=float)
+    V = PiT
+    for n in range(num_steps - 1, -1, -1):
+        An = _select_time_matrix(A, n, dim)
+        Qn = _select_time_matrix(Q, n, dim)
+        V = V + M @ Qn @ M.T
+        G[:, :, n] = Qn @ M.T @ np.linalg.pinv(V)
+        R[:, :, n] = Qn - G[:, :, n] @ M @ Qn
+        M = M @ An
+        B[:, :, n] = An - G[:, :, n] @ M
+
+    prior_gain = Pi0 @ M.T @ np.linalg.pinv(M @ Pi0 @ M.T + V)
+    return B, R, G, x0 + prior_gain @ (yT - M @ x0), _symmetrize(Pi0 - prior_gain @ M @ Pi0)
+
+
+def _filter_toward_target(update, A, Q, num_steps, x0, Pi0, yT, PiT):
+    """Point-process adaptive filter toward a reach target.
+
+    ``update(x_p, W_p, n)`` adds the spikes of step ``n``.  Returns
+    ``(x_p, W_p, x_u, W_u)``.  No step follows the target, so the last
+    prediction (column ``num_steps``) stays zero.
+    """
+    B, R, G, x, W = _reach_target_terms(A, Q, num_steps, x0, Pi0, yT, PiT)
+    x_p = np.zeros((x.size, num_steps + 1), dtype=float)
+    x_u = np.zeros((x.size, num_steps), dtype=float)
+    W_p = np.zeros((x.size, x.size, num_steps + 1), dtype=float)
+    W_u = np.zeros((x.size, x.size, num_steps), dtype=float)
+    for n in range(num_steps):
+        x, W = DecodingAlgorithms.PPDecode_predict(x, W, B[:, :, n], R[:, :, n])
+        x_p[:, n], W_p[:, :, n] = x + G[:, :, n] @ yT, W
+        x, W, _ = update(x_p[:, n], W, n)
+        x_u[:, n], W_u[:, :, n] = x, W
+    return x_p, W_p, x_u, W_u
+
+
 def _hybrid_target_terms(
     A_models, Q_models, state_dims, num_steps, x0_models, Pi0_models,
     yT, PiT, estimateTarget, *, caller,
 ):
-    """Goal-directed terms shared by the hybrid filters (Srinivasan et al. 2006).
+    """Condition the models of a hybrid filter on their reach targets.
 
-    Returns ``(targets, x0_models, Pi0_models)``.  ``targets[s]`` is ``None``
-    for a model without a target, otherwise a dict with the target ``yT``, the
-    backward transition ``Phi``, the backward covariance ``Pi``, and the
-    modified dynamics ``A`` and noise ``Q`` used by :func:`_hybrid_predict`.
-    The returned priors are fused with the target (Eq. 2.23).
+    ``yT`` and ``PiT`` hold one value for all models or one entry per model.
+    A model without a target (``None``) keeps its dynamics.  Returns
+    ``(A_models, Q_models, offsets, x0_models, Pi0_models)``: model ``s``
+    predicts ``A x + offsets[s][:, n]`` for step ``n``, see
+    :func:`_reach_target_terms`.
     """
     n_models = len(A_models)
     if _is_empty_value(yT):
@@ -1193,9 +1256,9 @@ def _hybrid_target_terms(
     else:
         PiT_models = [_as_state_matrix(PiT, state_dims[i]) for i in range(n_models)]
 
-    targets = [None] * n_models
+    offsets = [np.zeros((dim, num_steps), dtype=float) for dim in state_dims]
     if all(yT_models[s] is None for s in range(n_models)):
-        return targets, x0_models, Pi0_models
+        return A_models, Q_models, offsets, x0_models, Pi0_models
     if int(estimateTarget) == 1:
         raise NotImplementedError(
             "Augmented state-space target estimation (estimateTarget=1) is not yet "
@@ -1203,72 +1266,17 @@ def _hybrid_target_terms(
             "or use PPDecodeFilterLinear which supports both modes."
         )
 
+    A_models, Q_models = list(A_models), list(Q_models)
     x0_models, Pi0_models = list(x0_models), list(Pi0_models)
-    for s in range(n_models):
-        if yT_models[s] is None:
+    for s, target in enumerate(yT_models):
+        if target is None:
             continue
-        dim = state_dims[s]
-        PiT_s = PiT_models[s] if PiT_models[s] is not None else np.zeros((dim, dim), dtype=float)
-
-        # Backward information filter
-        Pi = np.zeros((dim, dim, num_steps), dtype=float)
-        Phi = np.zeros((dim, dim, num_steps), dtype=float)
-        QN = _select_time_matrix(Q_models[s], num_steps - 1, dim)
-        Pi[:, :, num_steps - 1] = PiT_s + QN
-        Phi[:, :, num_steps - 1] = np.eye(dim, dtype=float)
-        for n in range(num_steps - 1, 0, -1):
-            invA = np.linalg.pinv(_select_time_matrix(A_models[s], n, dim))
-            Qn = _select_time_matrix(Q_models[s], n, dim)
-            Phi[:, :, n - 1] = invA @ Phi[:, :, n]
-            Pi[:, :, n - 1] = invA @ Pi[:, :, n] @ invA.T + Qn
-
-        # The prediction uses B(:,:,0) and QT(:,:,-1) at every step, as the
-        # original Srinivasan et al. implementation does: the initial modified
-        # dynamics B_1 with the terminal modified noise covariance QT_N.
-        A1 = _select_time_matrix(A_models[s], 0, dim)
-        Q1 = _select_time_matrix(Q_models[s], 0, dim)
-        invPi_0 = np.linalg.pinv(Pi[:, :, 0])
-        targets[s] = {
-            "yT": yT_models[s],
-            "Phi": Phi,
-            "Pi": Pi,
-            "A": A1 - (Q1 @ invPi_0) @ A1,
-            "Q": QN - (QN @ np.linalg.pinv(Pi[:, :, num_steps - 1])) @ QN.T,
-        }
-
-        # Fuse initial state prior with the terminal constraint (Eq. 2.23).
-        # Matches PPDecodeFilterLinear and the corrected MATLAB
-        # PPHybridFilterLinear.  Without this step the filter starts from the
-        # raw prior and never uses the target in x0/Pi0.
-        if np.linalg.det(Pi0_models[s]) != 0.0:
-            invPi0 = np.linalg.pinv(Pi0_models[s])
-            Pi0New = np.linalg.pinv(invPi0 + invPi_0)
-            Pi0New = np.where(np.isnan(Pi0New), 0.0, Pi0New)
-            x0_models[s] = Pi0New @ (invPi0 @ x0_models[s] + invPi_0 @ Phi[:, :, 0] @ yT_models[s])
-            Pi0_models[s] = Pi0New
-
-    return targets, x0_models, Pi0_models
-
-
-def _hybrid_predict(x, W, A, Q, time_index, target):
-    """One prediction step of a hybrid filter, toward *target* if it is set."""
-    dim = x.size
-    An = _select_time_matrix(A, time_index, dim)
-    Qn = _select_time_matrix(Q, time_index, dim)
-    if target is None:
-        return DecodingAlgorithms.PPDecode_predict(x, W, An, Qn)
-
-    pred_x, pred_W = DecodingAlgorithms.PPDecode_predict(x, W, target["A"], target["Q"])
-    # Goal-directed offset for a fixed target (Srinivasan Eq. 2.21)
-    Phi_n = target["Phi"][:, :, time_index]
-    gain = Qn @ np.linalg.pinv(target["Pi"][:, :, time_index])
-    if time_index > 0:
-        invPhi = np.linalg.pinv(target["Phi"][:, :, time_index - 1])
-    else:
-        invPhi = np.linalg.pinv(np.linalg.pinv(An) @ Phi_n)
-    pred_x = pred_x + gain @ Phi_n @ (target["yT"] - invPhi @ x)
-    pred_W = pred_W + gain @ An @ W @ An.T @ gain.T
-    return pred_x, pred_W
+        PiT_s = PiT_models[s] if PiT_models[s] is not None else np.zeros((state_dims[s], state_dims[s]), dtype=float)
+        A_models[s], Q_models[s], gain, x0_models[s], Pi0_models[s] = _reach_target_terms(
+            A_models[s], Q_models[s], num_steps, x0_models[s], Pi0_models[s], target, PiT_s
+        )
+        offsets[s] = np.einsum("ijn,j->in", gain, target)
+    return A_models, Q_models, offsets, x0_models, Pi0_models
 
 
 class DecodingAlgorithms:
@@ -1295,8 +1303,12 @@ class DecodingAlgorithms:
         """Point-process adaptive filter using CIF object collection.
 
         Runs the full forward filter loop, evaluating CIF objects at each
-        time step.  When *yT* / *PiT* are supplied, delegates to the
-        linear-parameter variant with goal-state estimation.
+        time step.
+
+        *yT* is a reach target for the last step and *PiT* its covariance
+        (zero if omitted).  With ``estimateTarget=1`` the target is a part of
+        the state, as in :meth:`PPDecodeFilterLinear`; this needs CIFs that
+        are linear in the state.
 
         Returns ``(x_p, W_p, x_u, W_u, xT, WT, MT, MT_cov)``.
         """
@@ -1307,8 +1319,8 @@ class DecodingAlgorithms:
             raise ValueError("Number of CIF objects must match the number of observed cells")
 
         num_states = _infer_state_dim(A, np.array([0.0]), num_cells)
-        uses_target_branch = not _is_empty_value(yT) or not _is_empty_value(PiT) or int(estimateTarget) != 0
-        if uses_target_branch:
+        has_target = not _is_empty_value(yT)
+        if has_target and int(estimateTarget) == 1:
             mu, beta, fitType, gamma, windowTimes = _extract_linear_terms_from_cifs(lambda_items, num_states, num_cells)
             initial_cov = Px0 if _is_empty_value(Pi0) else Pi0
             return DecodingAlgorithms._ppdecode_filter_linear(
@@ -1332,9 +1344,25 @@ class DecodingAlgorithms:
         x0_vec = np.zeros(num_states, dtype=float) if _is_empty_value(x0) else np.asarray(x0, dtype=float).reshape(-1)
         if x0_vec.size != num_states:
             raise ValueError("x0 must match the decoding state dimension")
-        # MATLAB PPDecodeFilter's standard branch initializes from Pi0, and
-        # when Pi0 is omitted it falls back to zeros rather than using Px0.
+        # MATLAB PPDecodeFilter initializes from Pi0, and when Pi0 is omitted
+        # it falls back to zeros rather than using Px0.
         Pi0_mat = np.zeros((num_states, num_states), dtype=float) if _is_empty_value(Pi0) else _as_state_matrix(Pi0, num_states)
+
+        empty_vec = np.array([], dtype=float)
+        empty_cov = np.zeros((0, 0, 0), dtype=float)
+        if has_target:
+            x_p, W_p, x_u, W_u = _filter_toward_target(
+                lambda x, W, n: DecodingAlgorithms.PPDecode_update(x, W, obs, lambda_items, binwidth, n),
+                A,
+                Q,
+                num_steps,
+                x0_vec,
+                Pi0_mat,
+                np.asarray(yT, dtype=float).reshape(-1),
+                np.zeros_like(Pi0_mat) if _is_empty_value(PiT) else _as_state_matrix(PiT, num_states),
+            )
+            _warn_if_covariance_is_invalid(W_u, "PPDecodeFilter")
+            return x_p, W_p, x_u, W_u, empty_vec, empty_cov, empty_vec, empty_cov
 
         x_p = np.zeros((num_states, num_steps + 1), dtype=float)
         x_u = np.zeros((num_states, num_steps), dtype=float)
@@ -1366,8 +1394,6 @@ class DecodingAlgorithms:
             )
 
         _warn_if_covariance_is_invalid(W_u, "PPDecodeFilter")
-        empty_vec = np.array([], dtype=float)
-        empty_cov = np.zeros((0, 0, 0), dtype=float)
         return x_p, W_p, x_u, W_u, empty_vec, empty_cov, empty_vec, empty_cov
 
     @staticmethod
@@ -1664,63 +1690,22 @@ class DecodingAlgorithms:
             gamma_mat = _normalize_gamma(gamma, H_tensor.shape[1], num_cells)
 
         # ------------------------------------------------------------------
-        # Target estimation branch (Srinivasan et al. 2006)
+        # Reach target (Srinivasan et al. 2006)
         # ------------------------------------------------------------------
-        has_target = not _is_empty_value(yT)
-        yT_vec = np.asarray(yT, dtype=float).reshape(-1) if has_target else np.array([], dtype=float)
-        estimateTarget = int(estimateTarget)
-
-        if has_target:
-            PiT_mat = _as_state_matrix(PiT, ns) if not _is_empty_value(PiT) else np.zeros((ns, ns), dtype=float)
-
-            # Backward information matrices (Srinivasan Eq. 2.16)
-            PitT = np.zeros((ns, ns, N), dtype=float)
-            QT = np.zeros((ns, ns, N), dtype=float)
-            QN = _select_time_matrix(Q, N - 1, ns)
-            if estimateTarget == 1:
-                PitT[:, :, N - 1] = QN  # Pi(T,T) = Q_T when PiT = 0
-            else:
-                PitT[:, :, N - 1] = PiT_mat + QN
-
-            # Backward transition matrices
-            PhitT = np.zeros((ns, ns, N), dtype=float)
-            PhitT[:, :, N - 1] = np.eye(ns, dtype=float)  # phi(T,T) = I
-            B = np.zeros((ns, ns, N), dtype=float)
-
-            for n in range(N - 1, 0, -1):
-                An = _select_time_matrix(A, n, ns)
-                Qn = _select_time_matrix(Q, n, ns)
-                invA = np.linalg.pinv(An)
-                PhitT[:, :, n - 1] = invA @ PhitT[:, :, n]
-                PitT[:, :, n - 1] = invA @ PitT[:, :, n] @ invA.T + Qn  # Eq. 2.16
-                invPitT_n = np.linalg.pinv(PitT[:, :, n])
-                B[:, :, n] = An - (Qn @ invPitT_n) @ An  # Eq. 2.21
-                QT[:, :, n] = Qn - (Qn @ invPitT_n) @ Qn.T
-
-            A1 = _select_time_matrix(A, 0, ns)
-            Q1 = _select_time_matrix(Q, 0, ns)
-            invPitT_0 = np.linalg.pinv(PitT[:, :, 0])
-            B[:, :, 0] = A1 - (Q1 @ invPitT_0) @ A1
-            QT[:, :, 0] = Q1 - (Q1 @ invPitT_0) @ Q1.T
-
-            if estimateTarget == 1:
-                # Augmented state space [x_t; y_T]
+        if not _is_empty_value(yT):
+            yT_vec = np.asarray(yT, dtype=float).reshape(-1)
+            if int(estimateTarget) == 1:
+                # Augmented state space [x_t; y_T], with an exact target
+                B, QT, G, _, _ = _reach_target_terms(
+                    A, Q, N, x0_vec, Pi0_mat, yT_vec, np.zeros((ns, ns), dtype=float)
+                )
                 beta_aug = np.vstack([beta_mat, np.zeros((ns, num_cells), dtype=float)])
                 na = 2 * ns
                 Amat = np.zeros((na, na, N), dtype=float)
                 Qmat = np.zeros((na, na, N), dtype=float)
-
                 for n in range(N):
-                    An = _select_time_matrix(A, n, ns)
-                    Qn = _select_time_matrix(Q, n, ns)
-                    psi = B[:, :, n]
-                    if n == N - 1:
-                        gammaMat = np.eye(ns, dtype=float)
-                    else:
-                        invPitT_n = np.linalg.pinv(PitT[:, :, n])
-                        gammaMat = (Qn @ invPitT_n) @ PhitT[:, :, n]
-                    Amat[:ns, :ns, n] = psi
-                    Amat[:ns, ns:, n] = gammaMat
+                    Amat[:ns, :ns, n] = B[:, :, n]
+                    Amat[:ns, ns:, n] = G[:, :, n] if n < N - 1 else np.eye(ns, dtype=float)
                     Amat[ns:, ns:, n] = np.eye(ns, dtype=float)
                     Qmat[:ns, :ns, n] = QT[:, :, n]
 
@@ -1768,86 +1753,21 @@ class DecodingAlgorithms:
                 W_p = W_p[:ns, :ns, :]
                 return x_p, W_p, x_u, W_u, x_pT, W_pT, x_uT, W_uT
 
-            else:
-                # Non-augmented target branch: use B and ft feedforward term
-                Amat = B
-                Qmat_arr = QT
-                ft = np.zeros((ns, N), dtype=float)
-                ut = np.zeros((ns, N), dtype=float)
-                for n in range(N):
-                    An = _select_time_matrix(A, n, ns)
-                    Qn = _select_time_matrix(Q, n, ns)
-                    invPitT_n = np.linalg.pinv(PitT[:, :, n])
-                    ft[:, n] = (Qn @ invPitT_n) @ PhitT[:, :, n] @ yT_vec
-
-                x_p = np.zeros((ns, N + 1), dtype=float)
-                x_u = np.zeros((ns, N), dtype=float)
-                W_p = np.zeros((ns, ns, N + 1), dtype=float)
-                W_u = np.zeros((ns, ns, N), dtype=float)
-
-                # Fuse initial state with backward target information
-                # (Srinivasan et al. 2006 — prior update step)
-                if np.linalg.det(Pi0_mat) != 0:
-                    invPi0 = np.linalg.pinv(Pi0_mat)
-                    invPitT_0_fuse = np.linalg.pinv(PitT[:, :, 0])
-                    Pi0New = np.linalg.pinv(invPi0 + invPitT_0_fuse)
-                    Pi0New = np.where(np.isnan(Pi0New), 0.0, Pi0New)
-                    x0New = Pi0New @ (invPi0 @ x0_vec + invPitT_0_fuse @ PhitT[:, :, 0] @ yT_vec)
-                    x0_vec = x0New
-                    Pi0_mat = Pi0New
-
-                # Initial predict with target correction: B(:,:,1) and QT(:,:,1)
-                invPitT_0 = np.linalg.pinv(PitT[:, :, 0])
-                invA1 = np.linalg.pinv(A1)
-                invPhi0T = np.linalg.pinv(invA1 @ PhitT[:, :, 0])
-                ut[:, 0] = (Q1 @ invPitT_0) @ PhitT[:, :, 0] @ (yT_vec - invPhi0T @ x0_vec)
-                x_p[:, 0], W_p[:, :, 0] = DecodingAlgorithms.PPDecode_predict(
-                    x0_vec, Pi0_mat,
-                    Amat[:, :, 0],
-                    Qmat_arr[:, :, 0],
-                )
-                x_p[:, 0] += ut[:, 0]
-                W_p[:, :, 0] += (Q1 @ invPitT_0) @ A1 @ Pi0_mat @ A1.T @ (Q1 @ invPitT_0).T
-
-                for time_index in range(N):
-                    x_u[:, time_index], W_u[:, :, time_index], _ = DecodingAlgorithms.PPDecode_updateLinear(
-                        x_p[:, time_index],
-                        W_p[:, :, time_index],
-                        obs,
-                        mu_vec,
-                        beta_mat,
-                        fitType,
-                        gamma_mat,
-                        H_tensor,
-                        time_index,
-                        None,
-                    )
-                    if time_index < N - 1:
-                        nxt = time_index + 1
-                        An = _select_time_matrix(A, time_index, ns)
-                        Qn = _select_time_matrix(Q, time_index, ns)
-                        gain = Qn @ np.linalg.pinv(PitT[:, :, nxt])
-                        ut[:, nxt] = gain @ PhitT[:, :, nxt] @ (
-                            yT_vec - np.linalg.pinv(PhitT[:, :, time_index]) @ x_u[:, time_index]
-                        )
-                        # MATLAB PPDecode_predict in non-augmented target branch
-                        # uses Amat(:,:,min(size(A,3),n)) and Qmat(:,:,min(size(Qmat,3))).
-                        # size(A,3) = number of A pages (1 if time-invariant), so
-                        # min(1,n) = 1 → always B[:,:,0].
-                        # min(size(Qmat,3)) = min(N) = N → always QT[:,:,N-1].
-                        A_dim3 = A.shape[2] if np.ndim(A) == 3 else 1
-                        x_p[:, nxt], W_p[:, :, nxt] = DecodingAlgorithms.PPDecode_predict(
-                            x_u[:, time_index],
-                            W_u[:, :, time_index],
-                            Amat[:, :, min(A_dim3 - 1, time_index)],
-                            Qmat_arr[:, :, N - 1],
-                        )
-                        x_p[:, nxt] += ut[:, nxt]
-                        W_p[:, :, nxt] += gain @ An @ W_u[:, :, time_index] @ An.T @ gain.T
-
-                empty_vec = np.array([], dtype=float)
-                empty_cov = np.zeros((0, 0, 0), dtype=float)
-                return x_p, W_p, x_u, W_u, empty_vec, empty_cov, empty_vec, empty_cov
+            x_p, W_p, x_u, W_u = _filter_toward_target(
+                lambda x, W, n: DecodingAlgorithms.PPDecode_updateLinear(
+                    x, W, obs, mu_vec, beta_mat, fitType, gamma_mat, H_tensor, n
+                ),
+                A,
+                Q,
+                N,
+                x0_vec,
+                Pi0_mat,
+                yT_vec,
+                np.zeros((ns, ns), dtype=float) if _is_empty_value(PiT) else _as_state_matrix(PiT, ns),
+            )
+            empty_vec = np.array([], dtype=float)
+            empty_cov = np.zeros((0, 0, 0), dtype=float)
+            return x_p, W_p, x_u, W_u, empty_vec, empty_cov, empty_vec, empty_cov
 
         # ------------------------------------------------------------------
         # Standard filter (no target)
@@ -2059,7 +1979,7 @@ class DecodingAlgorithms:
             H_tensor = _compute_history_terms(obs, float(binwidth), windowTimes)
             gamma_mat = _normalize_gamma(gamma, H_tensor.shape[1], num_cells)
 
-        targets, x0_models, Pi0_models = _hybrid_target_terms(
+        A_models, Q_models, offsets, x0_models, Pi0_models = _hybrid_target_terms(
             A_models, Q_models, state_dims, num_steps, x0_models, Pi0_models,
             yT, PiT, estimateTarget, caller="PPHybridFilterLinear",
         )
@@ -2117,14 +2037,13 @@ class DecodingAlgorithms:
             likelihoods = np.zeros(n_models, dtype=float)
             for model_index in range(n_models):
                 dim = state_dims[model_index]
-                pred_x, pred_W = _hybrid_predict(
+                pred_x, pred_W = DecodingAlgorithms.PPDecode_predict(
                     X_s[model_index][:dim, time_index],
                     W_s[model_index][:dim, :dim, time_index],
-                    A_models[model_index],
-                    Q_models[model_index],
-                    time_index,
-                    targets[model_index],
+                    _select_time_matrix(A_models[model_index], time_index, dim),
+                    _select_time_matrix(Q_models[model_index], time_index, dim),
                 )
+                pred_x = pred_x + offsets[model_index][:, time_index]
                 upd_x, upd_W, lambda_delta = DecodingAlgorithms.PPDecode_updateLinear(
                     pred_x,
                     pred_W,
@@ -2265,7 +2184,7 @@ class DecodingAlgorithms:
             if model_probs0.size != n_models:
                 raise ValueError("Mu0 must contain one probability per hybrid model")
 
-        targets, x0_models, Pi0_models = _hybrid_target_terms(
+        A_models, Q_models, offsets, x0_models, Pi0_models = _hybrid_target_terms(
             A_models, Q_models, state_dims, num_steps, x0_models, Pi0_models,
             yT, PiT, estimateTarget, caller="PPHybridFilter",
         )
@@ -2321,14 +2240,13 @@ class DecodingAlgorithms:
             likelihoods = np.zeros(n_models, dtype=float)
             for model_index in range(n_models):
                 dim = state_dims[model_index]
-                pred_x, pred_W = _hybrid_predict(
+                pred_x, pred_W = DecodingAlgorithms.PPDecode_predict(
                     X_s[model_index][:dim, time_index],
                     W_s[model_index][:dim, :dim, time_index],
-                    A_models[model_index],
-                    Q_models[model_index],
-                    time_index,
-                    targets[model_index],
+                    _select_time_matrix(A_models[model_index], time_index, dim),
+                    _select_time_matrix(Q_models[model_index], time_index, dim),
                 )
+                pred_x = pred_x + offsets[model_index][:, time_index]
                 # Use CIF-based (nonlinear) update instead of linear
                 upd_x, upd_W, lambda_delta = DecodingAlgorithms.PPDecode_update(
                     pred_x,
