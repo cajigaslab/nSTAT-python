@@ -2174,7 +2174,7 @@ class DecodingAlgorithms:
             if norm != 0.0 and np.isfinite(norm):
                 pNGivenS[:, time_index] /= norm
             elif time_index > 0:
-                pNGivenS[:, time_index] = pNGivenS[:, time_index]
+                pNGivenS[:, time_index] = pNGivenS[:, time_index - 1]
             else:
                 pNGivenS[:, time_index] = np.full(n_models, 0.5 if n_models == 2 else 1.0 / float(n_models), dtype=float)
 
@@ -2183,7 +2183,7 @@ class DecodingAlgorithms:
             if posterior_norm != 0.0 and np.isfinite(posterior_norm):
                 MU_u[:, time_index] = posterior / posterior_norm
             elif time_index > 0:
-                MU_u[:, time_index] = MU_u[:, time_index]
+                MU_u[:, time_index] = MU_u[:, time_index - 1]
             else:
                 MU_u[:, time_index] = model_probs0
 
@@ -2362,7 +2362,7 @@ class DecodingAlgorithms:
             if norm != 0.0 and np.isfinite(norm):
                 pNGivenS[:, time_index] /= norm
             elif time_index > 0:
-                pNGivenS[:, time_index] = pNGivenS[:, time_index]
+                pNGivenS[:, time_index] = pNGivenS[:, time_index - 1]
             else:
                 pNGivenS[:, time_index] = np.full(n_models, 0.5 if n_models == 2 else 1.0 / float(n_models), dtype=float)
 
@@ -2371,7 +2371,7 @@ class DecodingAlgorithms:
             if posterior_norm != 0.0 and np.isfinite(posterior_norm):
                 MU_u[:, time_index] = posterior / posterior_norm
             elif time_index > 0:
-                MU_u[:, time_index] = MU_u[:, time_index]
+                MU_u[:, time_index] = MU_u[:, time_index - 1]
             else:
                 MU_u[:, time_index] = model_probs0
 
