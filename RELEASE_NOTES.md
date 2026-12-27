@@ -60,6 +60,15 @@ CIF objects)
   happen when only a few cells are decoded. MATLAB returns the same values
   without a message.
 
+**Fixed** (`DecodingAlgorithms`)
+
+- `PPHybridFilterLinear` and `PPHybridFilter` no longer return zero from the
+  first time step in which the likelihood of every model underflows. This
+  happens when many cells that rarely fire spike in the same bin, for example
+  about 160 cells with a rate of 10 Hz in one 1 ms bin of an artifact. The
+  filters keep the model probabilities of the step before, as MATLAB does.
+  Affected: v0.5.0 to v0.6.1.
+
 ## v0.6.1 — 2026-12-01
 
 Maintenance release. No change to the numerical behaviour of the core

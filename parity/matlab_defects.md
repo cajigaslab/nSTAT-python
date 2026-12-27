@@ -1395,6 +1395,21 @@ Schema for each entry:
 
 ---
 
+### Python port defect (fixed): Hybrid filters returned zeros after a time step in which every likelihood underflowed
+
+- **MATLAB location:** `+nstat/+decoding/PPHF.m` `PPHybridFilterLinear` and `PPHybridFilter`, steps 5 and 6 (read at `cajigaslab/nSTAT@25c99e7`)
+- **Defect class:** Python port defect (fixed)
+- **MATLAB behavior:** When the likelihoods (or their product with the predicted model probabilities) sum to zero, `pNGivenS(:,k) = pNGivenS(:,k-1)` and `pSGivenN(:,k) = pSGivenN(:,k-1)`.
+- **Correct behavior:** As MATLAB. Normalising the likelihoods in log space would avoid the underflow, but would give other values than MATLAB in these time steps.
+- **Python implementation:**
+  - The change to 0-based indices in v0.5.0 also removed the `- 1` that means "the step before". Both lines copied a column of zeros onto itself, and the state and the model probabilities were zero in every later step.
+  - Fixed in both filters. Checked by running the MATLAB source in GNU Octave 8.4 on 400 simulated cells with one and with four such time steps: both filters agree to 1e-13. Tests: `tests/test_hybrid_filter_vanishing_likelihood.py`.
+- **Fixture impact:** none
+- **Discovered:** comparison with the MATLAB source / 2026-12-27
+- **Upstream status:** n/a
+
+---
+
 ## Reviewer checklist for parity-affecting PRs
 
 - [ ] Every modified gold fixture has a defects-ledger entry
