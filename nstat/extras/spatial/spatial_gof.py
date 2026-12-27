@@ -269,12 +269,11 @@ def pair_correlation(
         if not usable.any():
             g[k] = np.nan
             continue
-        # Keep pairs whose first index is a usable focal point.
-        keep = usable[iu[0]]
-        if not keep.any():
-            g[k] = np.nan
-            continue
-        ker = epanechnikov((d[keep] - r) / bw) / bw
+        # Each ordered direction of a pair counts only if its own focal point
+        # is usable: (i, j) needs i, (j, i) needs j.  Testing one member and
+        # doubling would make the estimate depend on the row order of points.
+        n_focal = usable[iu[0]].astype(float) + usable[iu[1]]
+        ker = epanechnikov((d - r) / bw) / bw
         # Reduced "effective" window is the area of the eroded rectangle.
         (xlo, xhi), (ylo, yhi) = domain
         eff_area = max(0.0, (xhi - xlo) - 2 * r) * max(0.0, (yhi - ylo) - 2 * r)
@@ -282,7 +281,7 @@ def pair_correlation(
             g[k] = np.nan
             continue
         ring_eff = 2.0 * np.pi * r * eff_area
-        g[k] = 2.0 * np.sum(ker * wgt[keep]) / ring_eff
+        g[k] = np.sum(ker * wgt * n_focal) / ring_eff
     return g
 
 
@@ -381,16 +380,16 @@ def k_inhom(
         if not usable.any():
             K[k] = np.nan
             continue
-        keep = usable[iu[0]] & (d <= r)
-        if not keep.any():
-            K[k] = 0.0
-            continue
+        # Count each ordered direction by its own focal point; see the
+        # border branch of :func:`pair_correlation`.
+        n_focal = usable[iu[0]].astype(float) + usable[iu[1]]
+        within = d <= r
         (xlo, xhi), (ylo, yhi) = domain
         eff_area = max(0.0, (xhi - xlo) - 2 * r) * max(0.0, (yhi - ylo) - 2 * r)
         if eff_area <= 0:
             K[k] = np.nan
             continue
-        K[k] = 2.0 * np.sum(wgt[keep]) / eff_area
+        K[k] = np.sum(wgt[within] * n_focal[within]) / eff_area
     return K
 
 

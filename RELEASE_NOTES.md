@@ -1,5 +1,20 @@
 # Release Notes
 
+## Unreleased
+
+**Fixed** (`nstat.extras.spatial`; results change)
+
+- `pair_correlation` and `k_inhom` with `edge_correction="border"` no longer
+  depend on the order in which the points are listed. Each ordered direction
+  of a pair now counts only when its own focal point is far enough from the
+  window edge. `k_st_inhom` already did this. The other edge corrections do
+  not change.
+- `fit_thomas` and `fit_matern_cluster` use the border estimator, so their
+  estimates change too. They also no longer stop early at a poor solution
+  while reporting success: `min_contrast_estimator` scales the contrast and the parameters before
+  optimising, and the default start is the best point of a coarse grid scan
+  (it was a fixed value). An explicit `theta0` is still used as given.
+
 ## v0.6.1 — 2026-12-01
 
 Maintenance release. No change to the numerical behaviour of the core
