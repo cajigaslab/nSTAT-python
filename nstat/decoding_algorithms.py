@@ -1782,18 +1782,15 @@ class DecodingAlgorithms:
                     x0_vec = x0New
                     Pi0_mat = Pi0New
 
-                # Initial predict with target correction
-                # NOTE: MATLAB uses n=N (leftover from ft loop) for the initial
-                # PPDecode_predict call, so Amat(:,:,min(N,N)) = B(:,:,N) and
-                # Qmat(:,:,min(N)) = QT(:,:,N).  We replicate this for parity.
+                # Initial predict with target correction: B(:,:,1) and QT(:,:,1)
                 invPitT_0 = np.linalg.pinv(PitT[:, :, 0])
                 invA1 = np.linalg.pinv(A1)
                 invPhi0T = np.linalg.pinv(invA1 @ PhitT[:, :, 0])
                 ut[:, 0] = (Q1 @ invPitT_0) @ PhitT[:, :, 0] @ (yT_vec - invPhi0T @ x0_vec)
                 x_p[:, 0], W_p[:, :, 0] = DecodingAlgorithms.PPDecode_predict(
                     x0_vec, Pi0_mat,
-                    Amat[:, :, N - 1],
-                    Qmat_arr[:, :, N - 1],
+                    Amat[:, :, 0],
+                    Qmat_arr[:, :, 0],
                 )
                 x_p[:, 0] += ut[:, 0]
                 W_p[:, :, 0] += (Q1 @ invPitT_0) @ A1 @ Pi0_mat @ A1.T @ (Q1 @ invPitT_0).T

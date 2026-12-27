@@ -13,10 +13,13 @@ results change)
 - `PPDecodeFilterLinear` and `PPDecodeFilter` with a fixed target decode
   again. Since v0.5.0 each prediction overwrote the current step instead of
   filling the next one, so later steps were decoded from a zero state. The
-  output matches v0.4.4.
+  first prediction uses the first slice of the modified dynamics and noise, as
+  MATLAB does since March 2026 (`cajigaslab/nSTAT@3ffebd5`).
 - `PPHybridFilterLinear` with a target uses the backward transition of the
   previous step, as before v0.5.0. The change is small when `A` is close to
   the identity.
+- `PPDecodeFilterLinear`, `PPHybridFilterLinear` and `PPHybridFilter` with a
+  fixed target now agree with the MATLAB source to 3e-13 (run in GNU Octave).
 
 ## v0.6.1 — 2026-12-01
 

@@ -1,8 +1,8 @@
 """Goal-directed (reach-target) branches of the point-process decoders.
 
-``REFERENCE_*`` are the outputs of nstat v0.4.4 on the same inputs.  v0.4.4 is
-older than the 0-based index migration in v0.5.0, which
-shifted these branches by one step.
+``REFERENCE_*`` are the outputs of the MATLAB source on the same inputs
+(``PPAF.m`` and ``PPHF.m`` of ``cajigaslab/nSTAT@25c99e7``, run unmodified in
+GNU Octave 8.4).  From v0.5.0 to v0.6.1 the port was one step off here.
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from nstat.decoding_algorithms import DecodingAlgorithms
 DT = 0.01
 N_CELLS, N_STEPS = 6, 40
 A1 = np.array([[1.0, DT], [0.0, 0.95]])
-A2 = np.array([[1.0, DT], [0.0, 0.7]])
+A2 = np.array([[1.0, DT], [0.0, 0.9]])
 Q1 = np.diag([1e-4, 0.05])
 P_IJ = np.array([[0.98, 0.02], [0.02, 0.98]])
 MU = np.full(N_CELLS, -2.0)
@@ -26,12 +26,12 @@ PRIOR = {"x0": [np.zeros(2)] * 2, "Pi0": [np.eye(2) * 0.1] * 2}
 
 STEPS = [1, 20, 39]
 REFERENCE_HYBRID = [
-    [0.7862282116486371, 0.6321776997438115, 0.9507978785420079],
-    [-0.24039957052300126, 0.19130933659957328, -0.2618945024528735],
+    [0.723991780759454, 0.6123648627024654, 0.9624413798195126],
+    [-0.18202625244357645, 0.43040387076460607, -0.2847994421875815],
 ]
 REFERENCE_SINGLE = [
-    [0.390851553987593, 0.5471284523865628, 0.9591381202632874],
-    [0.1289240720088769, 1.042227332037529, -0.28295955999398004],
+    [0.7408268123574683, 0.6259462225939028, 0.9579548913114753],
+    [-0.1572404665279793, 0.3903395338878571, -0.27714149093411844],
 ]
 
 
@@ -67,9 +67,10 @@ def _single(beta=BETA):
     )
 
 
-def test_target_decoders_match_the_release_before_the_index_migration():
-    hybrid = _hybrid_linear(yT=TARGET, PiT=TARGET_COV)[1]
-    np.testing.assert_allclose(hybrid[:, STEPS], REFERENCE_HYBRID, rtol=1e-10)
+def test_target_decoders_match_the_matlab_source():
+    for hybrid_filter in (_hybrid_linear, _hybrid_cif):
+        hybrid = hybrid_filter(yT=TARGET, PiT=TARGET_COV)[1]
+        np.testing.assert_allclose(hybrid[:, STEPS], REFERENCE_HYBRID, rtol=1e-10)
     np.testing.assert_allclose(_single()[2][:, STEPS], REFERENCE_SINGLE, rtol=1e-10)
 
 

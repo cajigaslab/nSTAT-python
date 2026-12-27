@@ -1343,18 +1343,20 @@ Schema for each entry:
 
 ---
 
-### Python port defect (fixed): Goal-directed decoding was off by one step, and PPHybridFilter ignored the target (Python port defect, fixed)
+### Python port defect (fixed): Goal-directed decoding was off by one step, and PPHybridFilter ignored the target
 
-- **MATLAB location:** n/a (Python only)
+- **MATLAB location:** `+nstat/+decoding/PPAF.m` `PPDecodeFilterLinear`; `+nstat/+decoding/PPHF.m` `PPHybridFilterLinear` and `PPHybridFilter` (read at `cajigaslab/nSTAT@25c99e7`)
 - **Defect class:** Python port defect (fixed)
-- **MATLAB behavior:** Not re-captured. There is no gold fixture for the reach-target branches, so the numerical-drift check never ran them.
-- **Correct behavior:** Predict step n+1 from the update at step n, with the backward transition `Phi(n)` in the target offset (Srinivasan et al. 2006), as the port did up to v0.4.4.
+- **MATLAB behavior:** Predicts step n+1 from the update at step n, with the backward transition `PhitT(:,:,n)` in the target offset. The first prediction uses slice 1 of `B` and `QT` (since `3ffebd5`, 2026-03-22).
+- **Correct behavior:** As MATLAB.
 - **Python implementation:**
-  - The 0-based index migration (v0.5.0) shifted the fixed-target loop of `_ppdecode_filter_linear`: the prediction overwrote `x_p[:, n]` after it had been used, so every later state was decoded from zeros. Fixed; output is bit-identical to v0.4.4.
-  - `PPHybridFilterLinear` read `Phi(n)` instead of `Phi(n-1)` in the target offset. Fixed; agrees with v0.4.4 to rounding.
-  - `PPHybridFilter` discarded `yT`, `PiT` and `estimateTarget`. It now shares `_hybrid_target_terms` and `_hybrid_predict` with the linear filter. Tests: `tests/test_goal_directed_decoding.py`.
+  - The 0-based index migration (v0.5.0) shifted the fixed-target loop of `_ppdecode_filter_linear`: the prediction overwrote `x_p[:, n]` after it had been used, so every later state was decoded from zeros. Fixed. The first prediction used the last slice of `B` and `QT`, as MATLAB did before `3ffebd5`; it now uses the first.
+  - `PPHybridFilterLinear` read `Phi(n)` instead of `Phi(n-1)` in the target offset. Fixed.
+  - `PPHybridFilter` discarded `yT`, `PiT` and `estimateTarget`. It now shares `_hybrid_target_terms` and `_hybrid_predict` with the linear filter.
+  - Checked by running the MATLAB source in GNU Octave 8.4 on the inputs of `tests/test_goal_directed_decoding.py`: the three decoders agree to 3e-13, and the test holds the MATLAB values.
+  - Not matched, on purpose. (1) `PPDecodeFilter` with a target runs the linear filter. MATLAB's `PPDecodeFilter` has its own loop with slice n of `B` and `QT`, and differs from MATLAB's `PPDecodeFilterLinear` for the same model. (2) With `estimateTarget=1` MATLAB's target estimate never moves from `yT`: the augmented covariance is singular, so `PPDecode_predict` skips every covariance prediction.
 - **Fixture impact:** none
-- **Discovered:** development review / 2026-12-27
+- **Discovered:** development review and comparison with the MATLAB source / 2026-12-27
 - **Upstream status:** n/a
 
 ---
