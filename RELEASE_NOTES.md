@@ -1,5 +1,23 @@
 # Release Notes
 
+## Unreleased
+
+**Fixed** (`DecodingAlgorithms`, only when a reach target `yT` is given;
+results change)
+
+- `PPHybridFilter` uses `yT` and `PiT`. It used to discard them without
+  warning. The update stays CIF-based, so nonlinear intensities work with a
+  target. `estimateTarget=1` now raises `NotImplementedError`, as in
+  `PPHybridFilterLinear`, and `PiT` or `estimateTarget` without `yT` raises
+  `ValueError`.
+- `PPDecodeFilterLinear` and `PPDecodeFilter` with a fixed target decode
+  again. Since v0.5.0 each prediction overwrote the current step instead of
+  filling the next one, so later steps were decoded from a zero state. The
+  output matches v0.4.4.
+- `PPHybridFilterLinear` with a target uses the backward transition of the
+  previous step, as before v0.5.0. The change is small when `A` is close to
+  the identity.
+
 ## v0.6.1 — 2026-12-01
 
 Maintenance release. No change to the numerical behaviour of the core

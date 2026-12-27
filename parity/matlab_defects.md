@@ -1343,6 +1343,22 @@ Schema for each entry:
 
 ---
 
+### Python port defect (fixed): Goal-directed decoding was off by one step, and PPHybridFilter ignored the target (Python port defect, fixed)
+
+- **MATLAB location:** n/a (Python only)
+- **Defect class:** Python port defect (fixed)
+- **MATLAB behavior:** Not re-captured. There is no gold fixture for the reach-target branches, so the numerical-drift check never ran them.
+- **Correct behavior:** Predict step n+1 from the update at step n, with the backward transition `Phi(n)` in the target offset (Srinivasan et al. 2006), as the port did up to v0.4.4.
+- **Python implementation:**
+  - The 0-based index migration (v0.5.0) shifted the fixed-target loop of `_ppdecode_filter_linear`: the prediction overwrote `x_p[:, n]` after it had been used, so every later state was decoded from zeros. Fixed; output is bit-identical to v0.4.4.
+  - `PPHybridFilterLinear` read `Phi(n)` instead of `Phi(n-1)` in the target offset. Fixed; agrees with v0.4.4 to rounding.
+  - `PPHybridFilter` discarded `yT`, `PiT` and `estimateTarget`. It now shares `_hybrid_target_terms` and `_hybrid_predict` with the linear filter. Tests: `tests/test_goal_directed_decoding.py`.
+- **Fixture impact:** none
+- **Discovered:** development review / 2026-12-27
+- **Upstream status:** n/a
+
+---
+
 ## Reviewer checklist for parity-affecting PRs
 
 - [ ] Every modified gold fixture has a defects-ledger entry
