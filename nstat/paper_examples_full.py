@@ -946,9 +946,10 @@ def run_experiment6(
     Tmax=2 s, state-space-driven kinematic reach), simulates a 24-cell
     binomial spike population with velocity tuning per Truccolo 2005,
     and runs PPHybridFilterLinear in both goal-directed (with target)
-    and free (no target) modes.
+    and free (no target) modes.  The goal-directed mode runs until the hand
+    reaches the target; its decoded values in the payload are NaN afterwards.
 
-    Matches MATLAB helpfiles/HybridFilterExample.m lines 105-268.
+    Matches the decoding section of MATLAB helpfiles/HybridFilterExample.m.
     """
     rng = np.random.default_rng(seed)
 
@@ -963,19 +964,18 @@ def run_experiment6(
     ind = fix["ind"]  # [[0,1], [0,1,2,3,4,5]]
     T = X.shape[1]
 
-    # Recompute Q from trajectory variance — MATLAB lines 197-202
+    # Recompute Q from trajectory variance, as MATLAB does
     nonMovingInd = np.where((X[4, :] == 0) & (X[5, :] == 0))[0]
     movingInd = np.setdiff1d(np.arange(T), nonMovingInd)
     Q_reach = np.diag(np.var(np.diff(X[:, movingInd], axis=1), axis=1))
     Q_reach[:4, :4] = 0.0  # only acceleration carries noise
-    varNV = np.diag(np.var(np.diff(X[:, nonMovingInd], axis=1), axis=1))
-    Q_hold = varNV[:2, :2]
+    # Steps within each hold only: the step from the first hold to the second
+    # one spans the whole reach.
+    holdSteps = np.diff(X[:, nonMovingInd], axis=1)[:, np.diff(nonMovingInd) == 1]
+    Q_hold = np.diag(np.var(holdSteps, axis=1))[:2, :2]
     Q_models = [Q_hold, Q_reach]
 
-    dim_hold = A_models[0].shape[0]  # 2
-    dim_reach = A_models[1].shape[0]  # 6
-
-    # Encoding model — matches MATLAB lines 154-157 / 211-214
+    # Encoding model, as in MATLAB
     n_cells = 24
     muCoeffs = np.log(10.0 * delta) + rng.standard_normal(n_cells)
     beta_full = np.zeros((6, n_cells), dtype=float)
@@ -984,11 +984,15 @@ def run_experiment6(
 
     dN = _hybrid_simulate_binomial_spikes(X, muCoeffs, beta_full, rng, delta=delta)
 
-    # Initial / target conditions per mode — MATLAB lines 250-259
+    # Initial / target conditions per mode, as in MATLAB.  The hand reaches the
+    # target when the movement ends.  Only the movement mode has the target: a
+    # hand on hold stays where it is.
+    arrival = np.flatnonzero(mstate == 2)[-1] + 1
+    toTarget = slice(arrival + 1)
     x0_list = [X[ind[0], 0], X[ind[1], 0]]
     Pi0_list = Px0
-    yT_list = [X[ind[0], -1], X[ind[1], -1]]
-    piT_list = [1e-9 * np.eye(dim_hold), 1e-9 * np.eye(dim_reach)]
+    yT_list = [None, X[ind[1], arrival]]
+    piT_list = [None, 1e-9 * np.eye(ind[1].size)]
     beta_hold = beta_full[ind[0], :]  # (2, C)
     beta_reach = beta_full[ind[1], :]  # (6, C)
     mu0 = np.array([0.5, 0.5])
@@ -999,7 +1003,7 @@ def run_experiment6(
         Q_models,
         p_ij,
         mu0,
-        dN,
+        dN[:, toTarget],
         [muCoeffs, muCoeffs],
         [beta_hold, beta_reach],
         "binomial",
@@ -1032,12 +1036,16 @@ def run_experiment6(
     summary = {
         "num_samples": float(T),
         "num_cells": float(n_cells),
-        "state_accuracy": float(np.mean(S_est == mstate)),
-        "decode_rmse_x": float(np.sqrt(np.mean((X_est[0, :] - X[0, :]) ** 2))),
-        "decode_rmse_y": float(np.sqrt(np.mean((X_est[1, :] - X[1, :]) ** 2))),
+        "state_accuracy": float(np.mean(S_est == mstate[toTarget])),
+        "decode_rmse_x": float(np.sqrt(np.mean((X_est[0, :] - X[0, toTarget]) ** 2))),
+        "decode_rmse_y": float(np.sqrt(np.mean((X_est[1, :] - X[1, toTarget]) ** 2))),
     }
     if not return_payload:
         return summary
+    afterTarget = (0, T - arrival - 1)
+    S_est = np.pad(S_est.astype(float), afterTarget, constant_values=np.nan)
+    X_est = np.pad(X_est, ((0, 0), afterTarget), constant_values=np.nan)
+    MU_est = np.pad(MU_est, ((0, 0), afterTarget), constant_values=np.nan)
     payload = {
         "time_s": time,
         "x_pos": X[0, :],
@@ -1045,7 +1053,7 @@ def run_experiment6(
         "x_vel": X[2, :],
         "y_vel": X[3, :],
         "state_true": mstate.astype(float),
-        "state_hat": S_est.astype(float),
+        "state_hat": S_est,
         "state_prob_1": MU_est[0, :],
         "state_prob_2": MU_est[1, :],
         "decoded_x": X_est[0, :],
