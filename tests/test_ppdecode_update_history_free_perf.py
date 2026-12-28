@@ -95,7 +95,7 @@ def _slow_history_free_update(x_p, W_p, dN, lambdaIn, binwidth=0.001, time_index
             cif.evalGradientLog(x_vec, idx, nst), dtype=float
         ).reshape(-1)
         sum_val_vec -= np.asarray(cif.evalGradient(x_vec, idx, nst), dtype=float).reshape(-1)
-        sum_val_mat -= np.asarray(cif.evalJacobianLog(x_vec, idx, nst), dtype=float)
+        sum_val_mat -= observed[cell_index] * np.asarray(cif.evalJacobianLog(x_vec, idx, nst), dtype=float)
         sum_val_mat += np.asarray(cif.evalJacobian(x_vec, idx, nst), dtype=float)
 
     if _is_empty_value(WuConv):

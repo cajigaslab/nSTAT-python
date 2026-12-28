@@ -29,7 +29,8 @@ Part C — Hybrid Filter (Figures 5–6):
      movement modes (not-moving / moving) from ``paperHybridFilterExample.mat``.
   8. Simulate 40-cell population with velocity-tuned binomial CIF.
   9. Decode joint discrete + continuous state via ``PPHybridFilterLinear``
-     (both goal-directed and free), averaged over 20 simulations.
+     (both goal-directed and free), averaged over 20 simulations.  The
+     goal-directed decode runs until the hand reaches the target.
 
 Paper mapping:
   Sections 2.3.6–2.3.7 (decoding); Figs. 8, 9, 14 plus hybrid extension.
@@ -413,21 +414,27 @@ def _run_part_c(seed=0, n_cells=40, n_sims=20):
 
     Q_reach = np.diag(np.var(np.diff(X[:, movingInd], axis=1), axis=1))
     Q_reach[:4, :4] = 0.0  # Zero out pos/vel noise; only accel has noise
-    varNV = np.diag(np.var(np.diff(X[:, nonMovingInd], axis=1), axis=1))
-    Q_hold = varNV[:2, :2]
+    # Steps within each hold only: the step from the first hold to the second
+    # one spans the whole reach.
+    holdSteps = np.diff(X[:, nonMovingInd], axis=1)[:, np.diff(nonMovingInd) == 1]
+    Q_hold = np.diag(np.var(holdSteps, axis=1))[:2, :2]
 
     Q_models = [Q_hold, Q_reach]
 
     # State dimensions
-    dim_hold = A_models[0].shape[0]  # 2
     dim_reach = A_models[1].shape[0]  # 6
 
+    # The hand reaches the target when the movement ends.  The goal-directed
+    # decode covers the steps up to there; its results stay NaN afterwards.
+    arrival = np.flatnonzero(mstate == 2)[-1] + 1
+    toTarget = slice(arrival + 1)
+
     # ── Run 20 repeated simulations ──
-    X_estAll = np.zeros((dim_reach, T, n_sims), dtype=float)
+    X_estAll = np.full((dim_reach, T, n_sims), np.nan)
     X_estNTAll = np.zeros((dim_reach, T, n_sims), dtype=float)
-    S_estAll = np.zeros((n_sims, T), dtype=int)
+    S_estAll = np.full((n_sims, T), np.nan)
     S_estNTAll = np.zeros((n_sims, T), dtype=int)
-    MU_estAll = np.zeros((2, T, n_sims), dtype=float)
+    MU_estAll = np.full((2, T, n_sims), np.nan)
     MU_estNTAll = np.zeros((2, T, n_sims), dtype=float)
     example_dN = None
 
@@ -454,9 +461,9 @@ def _run_part_c(seed=0, n_cells=40, n_sims=20):
         x0_list = [X[ind[0], 0], X[ind[1], 0]]
         Pi0_list = Px0
 
-        # ── Target conditions per mode ──
-        yT_list = [X[ind[0], -1], X[ind[1], -1]]
-        piT_list = [1e-9 * np.eye(dim_hold), 1e-9 * np.eye(dim_reach)]
+        # ── Target of the movement mode; a hand on hold stays where it is ──
+        yT_list = [None, X[ind[1], arrival]]
+        piT_list = [None, 1e-9 * np.eye(dim_reach)]
 
         # beta per mode: hold uses 2-dim subset, reach uses full 6-dim
         beta_hold = beta_full[ind[0], :]  # (2, C) — will be zeros
@@ -466,7 +473,7 @@ def _run_part_c(seed=0, n_cells=40, n_sims=20):
 
         # --- Goal-directed hybrid decode ---
         S_est, X_est, _, MU_est, _, _, _ = DecodingAlgorithms.PPHybridFilterLinear(
-            A_models, Q_models, p_ij, mu0, dN,
+            A_models, Q_models, p_ij, mu0, dN[:, toTarget],
             [muCoeffs, muCoeffs],
             [beta_hold, beta_reach],
             "binomial", delta, None, None,
@@ -483,11 +490,11 @@ def _run_part_c(seed=0, n_cells=40, n_sims=20):
             x0_list, Pi0_list,
         )
 
-        X_estAll[:, :, n] = X_est
+        X_estAll[:, toTarget, n] = X_est
         X_estNTAll[:, :, n] = X_estNT
-        S_estAll[n, :] = S_est
+        S_estAll[n, toTarget] = S_est
         S_estNTAll[n, :] = S_estNT
-        MU_estAll[:, :, n] = MU_est
+        MU_estAll[:, toTarget, n] = MU_est
         MU_estNTAll[:, :, n] = MU_estNT
 
         print(f"  Hybrid sim {n + 1}/{n_sims} done")

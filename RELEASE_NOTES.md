@@ -2,6 +2,94 @@
 
 ## Unreleased
 
+**Fixed** (`DecodingAlgorithms`, only when a reach target `yT` is given;
+results change)
+
+- All four decoders count the pull toward the target once. Each prediction
+  used a transition matrix that already holds the pull, and then added the
+  pull and its covariance again. The prior given the target also left out
+  `A`. The error comes from the MATLAB source, where it dates from 2013; the
+  same correction is in cajigaslab/nSTAT#145. It is not in the paper
+  (Srinivasan et al. 2006), which gives two equal forms, `A x + u` and
+  `B x + f`: the code added `u` to `B x`. Both toolboxes follow Eq. 2.16 as
+  corrected in the erratum of the paper (Neural Comput 24:1106-1107, 2012,
+  doi:10.1162/NECO_c_00279). Without informative spikes the decoders now
+  return the exact distribution of the path given the target.
+- In paper Example 5 the target made decoding worse. Now it helps. Position
+  error (RMS) over 20 simulated reaches: 1.07 cm with the target and 3.61 cm
+  without it for the adaptive filter (5.06 cm with the target before),
+  0.53 cm and 1.29 cm for the hybrid filter until the hand arrives (4.39 cm
+  before).
+- `PPHybridFilter` uses `yT` and `PiT`. It used to discard them without
+  warning. The update stays CIF-based, so nonlinear intensities work with a
+  target. `estimateTarget=1` now raises `NotImplementedError`, as in
+  `PPHybridFilterLinear`, and `PiT` or `estimateTarget` without `yT` raises
+  `ValueError`.
+- `PPDecodeFilter` with a target evaluates its CIF objects, so place fields
+  work with a target. It used to hand over to `PPDecodeFilterLinear`. If
+  `Pi0` is left out, the prior covariance is now zero, as in MATLAB. It was
+  `Px0`.
+- `PPDecodeFilterLinear` and `PPDecodeFilter` with a target decode again.
+  Since v0.5.0 each prediction overwrote the current step instead of filling
+  the next one, so later steps were decoded from a zero state.
+- `A` and `Q` may vary over time together with a target.
+
+**Changed** (paper Example 5, hybrid decoding; `run_experiment6` and the
+notebooks `HybridFilterExample` and `nSTATPaperExamples`)
+
+- The hold noise uses the steps within each hold. It was taken across the
+  reach between the two holds. Only the movement model has a target, and the
+  goal-directed decode runs until the hand arrives (1.33 s). Its results are
+  NaN after that, and the error metrics cover the same steps.
+
+**Fixed** (`DecodingAlgorithms`; results change for models with three or more
+states of different scale, such as position, velocity and acceleration)
+
+- The PPAF and PPHF prediction step no longer skips the covariance
+  prediction for such models. `PPDecode_predict` keeps the previous
+  covariance when the predicted one is singular. Since v0.5.6 it judged this
+  by the determinant, which is also tiny when the states only differ in
+  scale. It uses the condition number again, as MATLAB does (`rcond`).
+- Affected: `PPHybridFilterLinear`, `PPHybridFilter`, `PPDecodeFilter`,
+  `PP_fixedIntervalSmoother`, and `PPDecodeFilterLinear` with a reach
+  target. `PPDecodeFilterLinear` without a target was not affected.
+- In paper Example 5 without a target, the hybrid filter did not follow the
+  reach: the position error was 9.1 cm RMS in every simulation. It is now
+  1.1 cm on average over the 20 simulations. The published figures were made
+  before v0.5.6 and are correct.
+
+**Fixed** (`DecodingAlgorithms`; results change for the decoders that take
+CIF objects)
+
+- `PPDecode_update` weights the curvature of the log-intensity by the spike
+  count, as in Eden et al. (2004) and in MATLAB. It used to add the curvature
+  in every bin, also without a spike. The posterior covariance was then too
+  small, and the estimate lagged behind the stimulus. Every release since
+  v0.2.0 has this error.
+- Affected: `PPDecodeFilter` and `PPHybridFilter`, and
+  `fit_place_field_decoder` with `decode_filter="nonlinear"`, for binomial
+  CIFs and for Poisson CIFs whose log-intensity is not linear in the state
+  (place fields). The `...Linear` decoders do not change.
+- In the `StimulusDecode2D` notebook the decoding error falls from 0.60 to
+  0.34. That notebook and `DecodingExampleWithHist` have new figures.
+- `CIF.evalGradientLog` and `CIF.evalJacobianLog` no longer return NaN when
+  the intensity is so small that it is stored as zero, for example far from a
+  place field. The derivatives are computed in a form that stays exact there,
+  which is also about four times faster.
+- `PPDecodeFilter` and `PPHybridFilter` issue a `RuntimeWarning` when a
+  posterior covariance is not positive definite. With place fields this can
+  happen when only a few cells are decoded. MATLAB returns the same values
+  without a message.
+
+**Fixed** (`DecodingAlgorithms`)
+
+- `PPHybridFilterLinear` and `PPHybridFilter` no longer return zero from the
+  first time step in which the likelihood of every model underflows. This
+  happens when many cells that rarely fire spike in the same bin, for example
+  about 160 cells with a rate of 10 Hz in one 1 ms bin of an artifact. The
+  filters keep the model probabilities of the step before, as MATLAB does.
+  Affected: v0.5.0 to v0.6.1.
+
 **Fixed** (`nstat.extras.spatial`; results change)
 
 - `pair_correlation` and `k_inhom` with `edge_correction="border"` no longer
@@ -14,6 +102,15 @@
   while reporting success: `min_contrast_estimator` scales the contrast and the parameters before
   optimising, and the default start is the best point of a coarse grid scan
   (it was a fixed value). An explicit `theta0` is still used as given.
+
+**Tests**
+
+- New MATLAB gold file `point_process_decoders.mat` for the PPAF and PPHF
+  decoders, captured in MATLAB R2026b from cajigaslab/nSTAT#145. It covers
+  states of different scale, reach targets, place fields, spike history in
+  CIF objects, and a bin in which every likelihood underflows. Its test
+  fails with each of the errors above, which the older gold files did not
+  show. Python now agrees with MATLAB to 2e-11 or better.
 
 ## v0.6.1 — 2026-12-01
 
