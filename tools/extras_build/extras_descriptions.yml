@@ -280,9 +280,7 @@ extras:
     a fixed point on the unit circle (the synthetic experiment of Geadah et
     al. 2025, with a readout that does not depend on heading). Fits a CLDS
     with a periodic basis and a constant linear system to the same trials,
-    then scores both on 20 held-out trials. Finally drives 40 Poisson spike
-    trains from the ring and fits the counts with the Poisson model and
-    their square roots with the Gaussian model.
+    then scores both on 20 held-out trials.
   goal: |
     Show how to fit and read a CLDS, and check that it recovers known
     heading-dependent dynamics from a few trials. The data satisfy the
@@ -301,18 +299,6 @@ extras:
       points deviate most, because the slow tangential eigenvalue of 0.9
       multiplies small errors in b by up to ten. Most of the held-out gain
       is present by five trials.
-  - filename: fig02_sparse_counts.png
-    caption: |
-      Eigenvalue magnitudes of A(heading) recovered from the spike counts of
-      40 neurons, at a mean of 1 (left) and 0.05 (right) spikes per bin.
-      Solid lines are the larger eigenvalue, dashed the smaller; grey marks
-      the true values, 0.9 and 0.
-    analysis: |
-      At one spike per bin the two models agree. At 0.05 the Poisson model
-      still recovers both eigenvalues, while the Gaussian model
-      underestimates the slow one. How badly it does so varies between
-      simulated datasets, and this is one of the worse cases: in three
-      others with 40 neurons its average was 0.80 to 0.86.
 
 - demo_id: latents_gpfa
   overview: |
