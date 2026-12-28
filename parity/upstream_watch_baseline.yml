@@ -1,12 +1,12 @@
 version: 1
-updated_utc: '2026-12-28T02:49:10Z'
+updated_utc: '2026-12-28T03:07:22Z'
 matlab_repo: cajigaslab/nSTAT@master
 tracked_files: 38
 hashes:
   Analysis.m: 68e20b2f43e26eb1
   SignalObj.m: 80143d0839079391
   Covariate.m: 1d98654eaead9625
-  nspikeTrain.m: 2d53d139e20a595f
+  nspikeTrain.m: 3d91a05a64b59fd0
   Events.m: 04b180e46ef74a73
   History.m: ea79fba80af0f45f
   TrialConfig.m: 862ccda67f6848cf
@@ -21,7 +21,7 @@ hashes:
   ConfidenceInterval.m: e806a41374b01baa
   LinearCIF.m: 1cec8a4cade02578
   +nstat/+decoding/PPAF.m: c862271cac5d6fec
-  +nstat/+decoding/PPHF.m: 951d3ca708ab8a03
+  +nstat/+decoding/PPHF.m: 4f578932e93b13e3
   +nstat/+decoding/PPLFP.m: 5507991df19bfe4f
   +nstat/+decoding/PPSS.m: null
   helpfiles/AnalysisExamples.m: 7234990cfb22ab84
