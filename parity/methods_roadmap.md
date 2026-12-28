@@ -316,10 +316,10 @@ Brown et al. 2002 (Neural Comput 14:325).
 
 ### 3.1 Conditionally Linear Dynamical Systems (CLDS)
 
-> **Gaussian observations implemented** in `nstat.extras.latents.clds`,
-> from the paper and with NumPy/SciPy only.  The authors' repository had no
-> license (checked 2026-12-27), so none of its code is used.  Poisson
-> observations are next.
+> **Implemented in v0.7.0** as `nstat.extras.latents.clds`, for Gaussian
+> observations, from the paper and with NumPy/SciPy only.  The authors'
+> repository had no license (checked 2026-12-27), so none of its code is
+> used.
 
 - **What:** Linear dynamics *conditioned* on task/behavioral covariates via
   Gaussian-process priors — interpretable, Kalman-tractable, but captures
@@ -387,18 +387,16 @@ Brown et al. 2002 (Neural Comput 14:325).
 ## Suggested sequencing
 
 Tiers 0.1, 0.2, 0.3 (plus the v0.4.2 follow-ups), 1.1, and 2.1 have all
-shipped through v0.4.x.  The remaining sequence is:
+shipped through v0.4.x, and Tier 3.1 (CLDS) in v0.7.0.  The remaining
+sequence is:
 
-1. **Tier 3.1 — CLDS** (Geadah NeurIPS 2025) — condition-dependent
-   linear dynamics.  Gaussian observations are implemented; Poisson
-   observations remain.
-2. **Tier 3.2 — NPNR** (Bayesian nonparametric (non-)renewal point
+1. **Tier 3.2 — NPNR** (Bayesian nonparametric (non-)renewal point
    processes via variational GPs).  Strong complement to Tier 1.1's KS
    tests — directly characterises the rescaled-ISI structure that the
    KS tests only check.
-3. **Tier 3.3 — GP-based GLM coupling/history filters** (nonparametric
+2. **Tier 3.3 — GP-based GLM coupling/history filters** (nonparametric
    filter inference).
-4. **Tier 4** items remain niche; pick up only on user demand.
+3. **Tier 4** items remain niche; pick up only on user demand.
 
 Re-run this review annually or whenever a Tier-3 candidate ships a
 maintained, license-clear Python implementation.

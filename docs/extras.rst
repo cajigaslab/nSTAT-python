@@ -95,14 +95,33 @@ Decoding — Bayesian point-process decoders
 Spatial — spatial & spatiotemporal point processes
 --------------------------------------------------
 
+.. ``spatial.gibbs`` is left out: its public ``R`` attributes make the shape
+   symbol ``R`` in other docstrings an ambiguous cross-reference, which fails
+   the strict build.  Its API is in the spatial_point_processes guide.
+
 .. autosummary::
    :toctree: _autosummary
 
    spatial.lgcp
+   spatial.lgcp_st
+   spatial.basis
+   spatial.st_intensity
    spatial.spatial_gof
+   spatial.spatiotemporal_gof
+   spatial.mark_gof
    spatial.marked_gof
-   spatial.hawkes_bridge
+   spatial.residuals
+   spatial.cluster_cox
+   spatial.inference
    spatial.dpp_bridge
+   spatial.hawkes_bridge
+   spatial.hawkes_em
+   spatial.spatial_hawkes
+   spatial.sbm_hawkes
+   spatial.cox_hawkes
+   spatial.modulated_renewal
+   spatial.bartlett
+   spatial.wave_analysis
 
 
 Latents — latent-variable models of population activity
@@ -113,3 +132,13 @@ Latents — latent-variable models of population activity
 
    latents.gpfa_bridge
    latents.clds
+
+
+Simulation — continuous-time CIF and MATLAB-aligned random numbers
+------------------------------------------------------------------
+
+.. autosummary::
+   :toctree: _autosummary
+
+   continuous_cif
+   matlab_rng

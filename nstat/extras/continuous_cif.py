@@ -129,8 +129,9 @@ def simulate_cif_continuous(
         (so ``0.0`` gives the degenerate zero system and a nonzero
         scalar gives a static gain).  ``hist`` has no external input —
         it filters the one-step-delayed realised spike indicator.
-    input_stim, input_ens : Covariate | (time, values) tuple
-        Stimulus / ensemble drive time series.  Must share the same time
+    input_stim, input_ens : Covariate or tuple
+        Stimulus / ensemble drive time series: a Covariate, or a
+        ``(time, values)`` tuple.  Must share the same time
         grid.  The simulation runs on this grid.
     Ts : float
         Spike-generation bin / random-source sample time (seconds); also
