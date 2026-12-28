@@ -1,12 +1,12 @@
 version: 1
-updated_utc: '2026-12-18T00:11:11Z'
+updated_utc: '2026-12-28T03:07:22Z'
 matlab_repo: cajigaslab/nSTAT@master
 tracked_files: 38
 hashes:
   Analysis.m: 68e20b2f43e26eb1
   SignalObj.m: 80143d0839079391
   Covariate.m: 1d98654eaead9625
-  nspikeTrain.m: 2d53d139e20a595f
+  nspikeTrain.m: 3d91a05a64b59fd0
   Events.m: 04b180e46ef74a73
   History.m: ea79fba80af0f45f
   TrialConfig.m: 862ccda67f6848cf
@@ -20,8 +20,8 @@ hashes:
   DecodingAlgorithms.m: 093ec2c04ed5e918
   ConfidenceInterval.m: e806a41374b01baa
   LinearCIF.m: 1cec8a4cade02578
-  +nstat/+decoding/PPAF.m: 1190a8f96a742b63
-  +nstat/+decoding/PPHF.m: 9841f54ec493110b
+  +nstat/+decoding/PPAF.m: c862271cac5d6fec
+  +nstat/+decoding/PPHF.m: 4f578932e93b13e3
   +nstat/+decoding/PPLFP.m: 5507991df19bfe4f
   +nstat/+decoding/PPSS.m: null
   helpfiles/AnalysisExamples.m: 7234990cfb22ab84
@@ -29,7 +29,7 @@ hashes:
   helpfiles/DecodingExample.m: 54c8e65df56ad1b7
   helpfiles/ExplicitStimulusWhiskerData.m: 3ad7c2773102cf8c
   helpfiles/HippocampalPlaceCellExample.m: 9b1c4611b1fc0365
-  helpfiles/HybridFilterExample.m: e57970f515d60554
+  helpfiles/HybridFilterExample.m: 4c2b8e7972a3bed1
   helpfiles/NetworkTutorial.m: 524f1ab11902bc8c
   helpfiles/PPSimExample.m: 1fa407ac2848e86c
   helpfiles/PPThinning.m: be698f63c47bf2a6
@@ -38,6 +38,6 @@ hashes:
   helpfiles/StimulusDecode2D.m: 7eba10a4407b68e4
   helpfiles/TrialExamples.m: bb3ec4403c22c472
   helpfiles/mEPSCAnalysis.m: 6c55b2304c368d5e
-  helpfiles/nSTATPaperExamples.m: d928b1319764b580
+  helpfiles/nSTATPaperExamples.m: 66a29ed2aec6c332
   helpfiles/nSpikeTrainExamples.m: 9f5c97483e8b707c
   helpfiles/nstCollExamples.m: 87e7463df0db7e09

@@ -1,6 +1,30 @@
 # Release Notes
 
-## Unreleased
+## v0.7.0 — 2026-12-27
+
+Corrected point-process decoding. **Results change. Run your analysis again
+if you used one of these:**
+
+- any decoder with a reach target (`yT`)
+- `PPHybridFilterLinear`, `PPHybridFilter`, `PPDecodeFilter` or
+  `PP_fixedIntervalSmoother` with three or more states of different scale,
+  such as position, velocity and acceleration (wrong since v0.5.6)
+- `PPDecodeFilter`, `PPHybridFilter` or `fit_place_field_decoder` with
+  `decode_filter="nonlinear"`, for place fields and for binomial CIFs
+  (wrong since v0.2.0)
+- the border correction, `fit_thomas` or `fit_matern_cluster` in
+  `nstat.extras.spatial`
+
+The decoders now agree with MATLAB R2026b. nSTAT v1.7.0 for MATLAB has the
+same correction for reach targets. The other errors were only in Python.
+
+**Added** (`nstat.extras.latents`)
+
+- `fit_clds`: conditionally linear dynamical systems (CLDS; Geadah et al.
+  2025) for Gaussian observations. The dynamics of the latent state are
+  linear given a covariate that you measured, such as heading or reach
+  angle, and vary smoothly with it. It needs only NumPy and SciPy. So far it
+  has been tested on simulated data only. (#283)
 
 **Fixed** (`DecodingAlgorithms`, only when a reach target `yT` is given;
 results change)
@@ -99,9 +123,10 @@ CIF objects)
   not change.
 - `fit_thomas` and `fit_matern_cluster` use the border estimator, so their
   estimates change too. They also no longer stop early at a poor solution
-  while reporting success: `min_contrast_estimator` scales the contrast and the parameters before
-  optimising, and the default start is the best point of a coarse grid scan
-  (it was a fixed value). An explicit `theta0` is still used as given.
+  while reporting success: `min_contrast_estimator` scales the contrast and
+  the parameters before optimising, and the default start is the best point
+  of a coarse grid scan (it was a fixed value). An explicit `theta0` is
+  still used as given.
 
 **Tests**
 
@@ -111,6 +136,11 @@ CIF objects)
   CIF objects, and a bin in which every likelihood underflows. Its test
   fails with each of the errors above, which the older gold files did not
   show. Python now agrees with MATLAB to 2e-11 or better.
+
+**Documentation**
+
+- Seven wrong literature citations are corrected in the spatial and
+  spike-distance modules, their pages and their examples. (#288)
 
 ## v0.6.1 — 2026-12-01
 

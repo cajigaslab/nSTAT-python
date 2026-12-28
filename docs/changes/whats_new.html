@@ -46,6 +46,26 @@
   </header>
 
   <div class="entry">
+    <div class="date">2026-12-27</div>
+    <h2><a href="https://github.com/cajigaslab/nSTAT-python/blob/main/RELEASE_NOTES.md#v070--2026-12-27">v0.7.0 — corrected point-process decoding</a>
+      <span class="tag flagship">release</span></h2>
+    <p>Results change. Run your analysis again if you decoded with a reach
+    target, with three or more states of different scale (such as position,
+    velocity and acceleration), with place fields or with binomial CIFs, or
+    if you used the border correction or the cluster fits in
+    <code>nstat.extras.spatial</code>.</p>
+    <p>The decoders now agree with MATLAB R2026b, and a new test compares
+    them with its output. In paper Example 5 the reach target used to make
+    decoding worse. Now it helps: the position error falls from 3.61 cm to
+    1.07 cm for the adaptive filter and from 1.29 cm to 0.53 cm for the
+    hybrid filter. nSTAT v1.7.0 for MATLAB has the same correction.</p>
+    <p>New in <code>nstat.extras.latents</code>: conditionally linear
+    dynamical systems (<code>fit_clds</code>) for population activity whose
+    dynamics change with a measured covariate, such as heading or reach
+    angle.</p>
+  </div>
+
+  <div class="entry">
     <div class="date">2026-12-01</div>
     <h2><a href="https://github.com/cajigaslab/nSTAT-python/blob/main/RELEASE_NOTES.md#v061--2026-12-01">v0.6.1 — upstream MATLAB sync + stricter checks</a>
       <span class="tag hygiene">hygiene / parity</span></h2>

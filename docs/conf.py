@@ -38,7 +38,7 @@ os.environ.setdefault("MPLBACKEND", "Agg")
 
 project = "nSTAT Python"
 author = "Cajigas Lab"
-release = "0.6.1"
+release = "0.7.0"
 
 
 # -- General configuration ---------------------------------------------------
