@@ -195,6 +195,23 @@ def test_fit_matern_cluster_recovers_radius_within_tolerance_across_seeds():
     assert abs(np.mean(mus) - mu_true) / mu_true < 0.30
 
 
+def test_fit_thomas_default_start_reaches_the_best_contrast():
+    """The default start must not stop on the flat large-sigma region.
+
+    On these patterns the former fixed start returned sigma > 0.05 (truth
+    0.025) for some seeds while reporting success.
+    """
+    r_grid = np.linspace(0.005, 0.20, 40)
+    for seed in range(SEED, SEED + 20):
+        pts = simulate_thomas(
+            30.0, 15.0, 0.025, WINDOW, rng=np.random.default_rng(seed)
+        )
+        default = fit_thomas(pts, DOMAIN, r_grid)
+        from_truth = fit_thomas(pts, DOMAIN, r_grid, theta0=(0.025, 30.0))
+        assert default.success, default.message
+        assert default.objective_value <= 1.02 * from_truth.objective_value, seed
+
+
 def test_min_contrast_respects_bounds_and_returns_message():
     """L-BFGS-B bounds must clamp the estimate to the feasible region, and
     the optimizer's message must propagate (no swallowing of diagnostics)."""
