@@ -4,7 +4,7 @@ Latent-block extension of the Veen-Schoenberg branching-responsibilities EM.
 N processes are partitioned into K latent communities; intra- and
 inter-community coupling is governed by a K x K alpha matrix with a shared
 exponential decay. Closed-form M-step for (alpha, beta, baseline rates);
-greedy hard-assignment update for z (Linderman, Adams & Pillow 2014).
+greedy hard-assignment update for z (Linderman & Adams 2014).
 """
 from __future__ import annotations
 
@@ -389,8 +389,8 @@ def em_sbm_hawkes(
 
     References
     ----------
-    Linderman SW, Adams RP, Pillow JW (2014). *Discovering latent network
-    structure in point process data.* NeurIPS.
+    Linderman SW, Adams RP (2014). *Discovering latent network structure
+    in point process data.* ICML, PMLR 32(2):1413-1421.
 
     Veen A, Schoenberg FP (2008). *Estimation of space-time branching
     process models in seismology using an EM-type algorithm.* JASA

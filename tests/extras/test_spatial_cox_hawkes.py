@@ -5,7 +5,7 @@ or test design was ported from any external repository — Cox-Hawkes has no
 public Python implementation to port from.  The model and the alternating
 declustering estimator implemented in ``cox_hawkes.py`` were derived
 directly from the generative description in Miscouridou, Bhatt, Mohler,
-Flaxman & Bhamidi (2022), *Cox-Hawkes: doubly stochastic spatiotemporal
+Flaxman & Mishra (2022), *Cox-Hawkes: doubly stochastic spatiotemporal
 Poisson processes* (TMLR), plus the branching-EM machinery already
 established (and independently tested) in this package's
 ``spatial_hawkes.py`` (Veen & Schoenberg 2008) and ``lgcp_st.py``

@@ -5,7 +5,7 @@ one — :mod:`nstat.extras.spatial.lgcp_st` (a Kronecker-Laplace
 spatiotemporal log-Gaussian Cox process) and
 :mod:`nstat.extras.spatial.spatial_hawkes` (a space-time branching-EM
 Hawkes fit) — into the doubly-stochastic model of Miscouridou, Bhatt,
-Mohler, Flaxman & Bhamidi (2022), *Cox-Hawkes: doubly stochastic
+Mohler, Flaxman & Mishra (2022), *Cox-Hawkes: doubly stochastic
 spatiotemporal Poisson processes*, Transactions on Machine Learning
 Research:
 
@@ -147,7 +147,7 @@ boundary term).
 
 References
 ----------
-Miscouridou X, Bhatt S, Mohler G, Flaxman S, Bhamidi S (2022).
+Miscouridou X, Bhatt S, Mohler G, Flaxman S, Mishra S (2022).
 *Cox-Hawkes: doubly stochastic spatiotemporal Poisson processes.*
 Transactions on Machine Learning Research.
 

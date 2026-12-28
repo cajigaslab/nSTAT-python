@@ -296,7 +296,7 @@ synthetic data.
 
 **References:** Diggle PJ (1985, JRSS-C 34:138), Diggle PJ (2013,
 *Statistical Analysis of Spatial and Spatio-Temporal Point Patterns*
-3rd ed., Ch. 7), Diggle-Chetwynd-Haggkvist-Morris 1995 (JRSS-C 44:71),
+3rd ed., Ch. 7), Diggle-Chetwynd-Haggkvist-Morris 1995 (Stat Methods Med Res 4:124),
 Gabriel-Diggle 2009 (Statistica Neerlandica 63:43), Møller-Ghorbani 2012
 (Statistica Neerlandica 66:472), Veen-Schoenberg 2008 (JASA 103:614),
 Ogata 1998 (Ann Inst Statist Math 50:379), Zhuang-Ogata-Vere-Jones 2002
@@ -304,7 +304,7 @@ Ogata 1998 (Ann Inst Statist Math 50:379), Zhuang-Ogata-Vere-Jones 2002
 Rasmussen & Williams 2006 (Alg. 3.1), Saatçi 2011 (PhD thesis,
 Cambridge), Wilson-Nickisch 2015 (ICML, KISS-GP), Hutchinson 1990
 (Comm Statist Sim Comput 19:433), Bekas-Kokiopoulou-Saad 2007 (Appl
-Numer Math 57:1214), Miscouridou-Bhatt-Mohler-Flaxman-Bhamidi 2022
+Numer Math 57:1214), Miscouridou-Bhatt-Mohler-Flaxman-Mishra 2022
 (TMLR, Cox-Hawkes), Barbieri-Quirk-Frank-Wilson-Brown 2001 (J Neurosci
 Methods 105:25), Cox 1955 (JRSS-B 17:129), Chhikara-Folks 1974 (JASA
 69:250) / 1989 (*The Inverse Gaussian Distribution*, Marcel Dekker),

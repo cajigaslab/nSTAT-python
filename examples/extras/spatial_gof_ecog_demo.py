@@ -102,7 +102,7 @@ Clinical motivation (human ictal/interictal travelling waves):
 Statistical methods:
 
 - Diggle PJ, Chetwynd AG, Haggkvist R, Morris SE (1995). *Second-order
-  analysis of space-time clustering.* J. R. Statist. Soc. C 44(1):71-86.
+  analysis of space-time clustering.* Stat. Methods Med. Res. 4(2):124-136.
 - Gabriel E, Diggle PJ (2009). *Second-order analysis of inhomogeneous
   spatio-temporal point process data.* Statistica Neerlandica 63(1):43-51.
 - Moller J, Ghorbani M (2012). *Aspects of second-order analysis of
@@ -113,7 +113,7 @@ Statistical methods:
   79(2):381-404.
 - Diggle PJ (2013). *Statistical Analysis of Spatial and Spatio-Temporal
   Point Patterns* (3rd ed.). CRC Press, Chapter 7 (lambda_hat KDE).
-- Miscouridou X, Bhatt S, Mohler G, Flaxman S, Bhamidi S (2022).
+- Miscouridou X, Bhatt S, Mohler G, Flaxman S, Mishra S (2022).
   *Cox-Hawkes: doubly stochastic spatiotemporal Poisson processes.*
   TMLR (source of :func:`nstat.extras.spatial.simulate_cox_hawkes`; used
   here with ``K_branch=0`` purely as a convenient thinning-based

@@ -92,6 +92,6 @@ distance matrix.
 - PySpike: https://github.com/mariomulansky/PySpike
 - License: BSD-2-Clause (GPL-2 compatible)
 - Papers:
-  [Kreuz 2007](https://doi.org/10.1016/j.jneumeth.2007.02.005) (ISI-distance),
-  [Kreuz 2013](https://doi.org/10.1162/NECO_a_00407) (SPIKE-distance),
-  [Kreuz 2015](https://doi.org/10.3389/fnsys.2015.00007) (synchronization)
+  [Kreuz 2007](https://doi.org/10.1016/j.jneumeth.2007.05.031) (ISI-distance),
+  [Kreuz 2013](https://doi.org/10.1152/jn.00873.2012) (SPIKE-distance),
+  [Kreuz 2015](https://doi.org/10.1152/jn.00848.2014) (synchronization)

@@ -766,7 +766,7 @@ Python projects" table in `README.md` for install commands.
   seismology — the same mathematical machinery as the neural-spiking
   analogue.
   The **SBM-prior multivariate generalisation** lives in
-  `nstat.extras.spatial.sbm_hawkes` (Linderman, Adams & Pillow 2014):
+  `nstat.extras.spatial.sbm_hawkes` (Linderman & Adams 2014):
   `N` processes are pooled into `K` latent communities with a `K x K`
   block-coupling matrix.  `SBMHawkesSpec(n_blocks, alpha0=0.3,
   alpha0_off=0.05, beta0=1.0, max_iter=100, tol=1e-6,

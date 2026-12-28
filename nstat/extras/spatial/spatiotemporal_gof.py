@@ -94,7 +94,7 @@ References
 ----------
 - Diggle PJ, Chetwynd AG, Haggkvist R, Morris SE (1995). *Second-order
   analysis of space-time clustering.* Statistical Methods in Medical
-  Research / J. Royal Statistical Society, Series C 44(1):71-86.
+  Research 4(2):124-136.
 - Gabriel E, Diggle PJ (2009). *Second-order analysis of inhomogeneous
   spatio-temporal point process data.* Statistica Neerlandica 63(1):43-51.
 - Moller J, Ghorbani M (2012). *Aspects of second-order analysis of
