@@ -31,7 +31,7 @@ results change)
 - `A` and `Q` may vary over time together with a target.
 
 **Changed** (paper Example 5, hybrid decoding; `run_experiment6` and the
-`HybridFilterExample` notebook)
+notebooks `HybridFilterExample` and `nSTATPaperExamples`)
 
 - The hold noise uses the steps within each hold. It was taken across the
   reach between the two holds. Only the movement model has a target, and the
