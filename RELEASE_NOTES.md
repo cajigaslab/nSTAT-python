@@ -137,6 +137,11 @@ CIF objects)
   fails with each of the errors above, which the older gold files did not
   show. Python now agrees with MATLAB to 2e-11 or better.
 
+**Documentation**
+
+- Seven wrong literature citations are corrected in the spatial and
+  spike-distance modules, their pages and their examples. (#288)
+
 ## v0.6.1 — 2026-12-01
 
 Maintenance release. No change to the numerical behaviour of the core
