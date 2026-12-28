@@ -90,7 +90,9 @@ map to:
 - `DecodingAlgorithms.PPDecodeFilterLinear` — linear-CIF point-process
   adaptive filter for continuous stimulus decoding. With a reach target `yT`
   for the last step (covariance `PiT`), the state model is conditioned on the
-  target (Srinivasan et al. 2006).
+  target ([Srinivasan et al. 2006](https://doi.org/10.1162/neco.2006.18.10.2465),
+  with Eq. 2.16 as corrected in the
+  [2012 erratum](https://doi.org/10.1162/NECO_c_00279)).
 - `DecodingAlgorithms.PPDecodeFilter` — general CIF version using symbolic
   gradients/Jacobians. Takes a reach target in the same way.
 - `DecodingAlgorithms.ComputeStimulusCIs` — stimulus confidence intervals

@@ -9,8 +9,12 @@ results change)
   used a transition matrix that already holds the pull, and then added the
   pull and its covariance again. The prior given the target also left out
   `A`. The error comes from the MATLAB source, where it dates from 2013; the
-  same correction is in cajigaslab/nSTAT#145. Without informative spikes the
-  decoders now return the exact distribution of the path given the target.
+  same correction is in cajigaslab/nSTAT#145. It is not in the paper
+  (Srinivasan et al. 2006), which gives two equal forms, `A x + u` and
+  `B x + f`: the code added `u` to `B x`. Both toolboxes follow Eq. 2.16 as
+  corrected in the erratum of the paper (Neural Comput 24:1106-1107, 2012,
+  doi:10.1162/NECO_c_00279). Without informative spikes the decoders now
+  return the exact distribution of the path given the target.
 - In paper Example 5 the target made decoding worse. Now it helps. Position
   error (RMS) over 20 simulated reaches: 1.07 cm with the target and 3.61 cm
   without it for the adaptive filter (5.06 cm with the target before),

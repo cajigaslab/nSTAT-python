@@ -1164,8 +1164,9 @@ def _reach_target_terms(A, Q, num_steps, x0, Pi0, yT, PiT):
     """Condition a linear state model on a target for its last step.
 
     The target is ``yT = x_N + v`` with ``v ~ N(0, PiT)`` (Srinivasan et al.,
-    Neural Comput 2006).  Given the target, the state still follows a linear
-    model::
+    Neural Comput 18:2465-2494, 2006, with Eq. 2.16 as corrected in the
+    erratum, 24:1106-1107, 2012, doi:10.1162/NECO_c_00279).  Given the
+    target, the state still follows a linear model::
 
         x_n = B_n x_(n-1) + G_n yT + e_n,    e_n ~ N(0, R_n)
 
