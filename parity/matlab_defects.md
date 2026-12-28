@@ -1353,7 +1353,7 @@ Schema for each entry:
   - The 0-based index migration (v0.5.0) shifted the fixed-target loop of `_ppdecode_filter_linear`: the prediction overwrote `x_p[:, n]` after it had been used, so every later state was decoded from zeros. `PPHybridFilterLinear` read `Phi(n)` instead of `Phi(n-1)` in the target offset.
   - `PPHybridFilter` discarded `yT`, `PiT` and `estimateTarget`. It now shares `_hybrid_target_terms` with the linear filter.
   - `PPDecodeFilter` handed a target over to the linear filter, which only holds for CIFs that are linear in the state. It now evaluates its CIF objects, as MATLAB does.
-- **Fixture impact:** none
+- **Fixture impact:** new fixture `point_process_decoders.mat` (cases `goal`, `goalvar`, `goalone`, `placegoal`), captured from `cajigaslab/nSTAT@fc269b2` in MATLAB R2026b. Test: `tests/test_point_process_decoders_matlab_gold.py`
 - **Discovered:** development review and comparison with the MATLAB source / 2026-12-27
 - **Upstream status:** n/a
 
@@ -1368,10 +1368,10 @@ Schema for each entry:
 - **Python implementation:**
   - `_reach_target_terms` in `nstat/decoding_algorithms.py`, used by all four decoders. It computes the same terms without the inverse of `A`, which loses precision when a state decays over a long recording.
   - Tests: `tests/test_goal_directed_decoding.py` compares the decoders with the exact Gaussian distribution of the path given the target.
-  - MATLAB has the same correction in `nstat.decoding.internal.reachTargetTerms` (`cajigaslab/nSTAT@01b1650`). The two agree to 1e-14 for all four decoders, run in GNU Octave 8.4. Not run in MATLAB itself yet.
+  - MATLAB has the same correction in `nstat.decoding.internal.reachTargetTerms` (`cajigaslab/nSTAT@01b1650`). The two agree to 2e-14 for all four decoders, run in MATLAB R2026b.
   - Paper Example 5C had three set-up faults in both repositories: hold noise taken across the reach between the two holds, a target for the hold model, and a target time after the arrival. They are corrected in both.
   - Known, and the same in both toolboxes: with `estimateTarget=1` the target estimate never moves from `yT`, because its starting covariance is zero. For a time-varying `A` or `Q` without a target, `PPDecodeFilter` and `PPDecodeFilterLinear` apply each slice one step late.
-- **Fixture impact:** none. No stored MATLAB output covers a reach target.
+- **Fixture impact:** new fixture `point_process_decoders.mat` (cases `goal`, `goalvar`, `goalone`, `placegoal`), captured from `cajigaslab/nSTAT@fc269b2` in MATLAB R2026b. Test: `tests/test_point_process_decoders_matlab_gold.py`
 - **Discovered:** comparison with an exact calculation / 2026-12-27
 - **Upstream status:** filed
 - **Upstream issue:** cajigaslab/nSTAT#145
@@ -1388,7 +1388,7 @@ Schema for each entry:
   - v0.5.6 (2026-06-19, performance pass "iter 55") replaced the condition number with `abs(det(W_p)) / norm(W_p)**n < eps`. With the position / velocity / acceleration model of paper Example 5 the hybrid filter without a target then kept the old covariance in half of its predictions and did not follow the reach.
   - Fixed: `1 / np.linalg.cond(W_p, 1) >= eps` keeps the prediction. Checked by running the MATLAB source in GNU Octave 8.4: `PPHybridFilterLinear` agrees to 2e-14 on Example 5 and `PP_fixedIntervalSmoother` to 2e-13 on the same reach model. Tests: `tests/test_ppdecode_predict_covariance.py`.
   - The existing gold fixtures did not show it because they use one or two states.
-- **Fixture impact:** none
+- **Fixture impact:** new fixture `point_process_decoders.mat` (case `reach`), captured from `cajigaslab/nSTAT@fc269b2` in MATLAB R2026b. Test: `tests/test_point_process_decoders_matlab_gold.py`
 - **Discovered:** comparison with the MATLAB source / 2026-12-27
 - **Upstream status:** n/a
 
@@ -1406,7 +1406,7 @@ Schema for each entry:
   - The gold fixtures did not show it because their CIFs are Poisson and linear in the state, where the term is zero.
   - With the right curvature the decoder can leave the region of the place fields when few cells are observed. The CIF derivatives of `log(lambda)` were 0/0 there, because the port did not simplify them as MATLAB does (`CIF.m`, `simplify(jacobian(log(lambdaDelta), stimVars))`). `nstat/cif.py` now builds them from `lambda` and `1 - lambda`. Tests: `tests/test_cif_derivatives.py`.
   - With few place cells the update can return a covariance that is not positive definite, in MATLAB as well (39 of 3000 bins for the three-cell trial of `tests/extras/test_decoding_place_field.py`; both agree to 1e-9). Python keeps the values and adds a `RuntimeWarning`.
-- **Fixture impact:** none
+- **Fixture impact:** new fixture `point_process_decoders.mat` (cases `place`, `placebin`, `hist`), captured from `cajigaslab/nSTAT@fc269b2` in MATLAB R2026b. Test: `tests/test_point_process_decoders_matlab_gold.py`
 - **Discovered:** comparison with the MATLAB source / 2026-12-27
 - **Upstream status:** n/a
 
@@ -1421,7 +1421,7 @@ Schema for each entry:
 - **Python implementation:**
   - The change to 0-based indices in v0.5.0 also removed the `- 1` that means "the step before". Both lines copied a column of zeros onto itself, and the state and the model probabilities were zero in every later step.
   - Fixed in both filters. Checked by running the MATLAB source in GNU Octave 8.4 on 400 simulated cells with one and with four such time steps: both filters agree to 1e-13. Tests: `tests/test_hybrid_filter_vanishing_likelihood.py`.
-- **Fixture impact:** none
+- **Fixture impact:** new fixture `point_process_decoders.mat` (case `burst`), captured from `cajigaslab/nSTAT@fc269b2` in MATLAB R2026b. Test: `tests/test_point_process_decoders_matlab_gold.py`
 - **Discovered:** comparison with the MATLAB source / 2026-12-27
 - **Upstream status:** n/a
 

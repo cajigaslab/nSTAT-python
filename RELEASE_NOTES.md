@@ -86,6 +86,15 @@ CIF objects)
   filters keep the model probabilities of the step before, as MATLAB does.
   Affected: v0.5.0 to v0.6.1.
 
+**Tests**
+
+- New MATLAB gold file `point_process_decoders.mat` for the PPAF and PPHF
+  decoders, captured in MATLAB R2026b from cajigaslab/nSTAT#145. It covers
+  states of different scale, reach targets, place fields, spike history in
+  CIF objects, and a bin in which every likelihood underflows. Its test
+  fails with each of the errors above, which the older gold files did not
+  show. Python now agrees with MATLAB to 2e-11 or better.
+
 ## v0.6.1 — 2026-12-01
 
 Maintenance release. No change to the numerical behaviour of the core
