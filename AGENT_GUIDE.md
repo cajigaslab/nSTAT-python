@@ -891,6 +891,27 @@ Python projects" table in `README.md` for install commands.
   skew-symmetric rotation generator; details and gotchas in
   [`docs/extras/latents_gpfa.md`](docs/extras/latents_gpfa.md).
 
+### Latents — conditionally linear dynamical systems (`nstat.extras.latents.clds`)
+
+- **Model.**  `x[t+1] = A(u[t]) x[t] + b(u[t]) + noise`,
+  `y[t] = C(u[t]) x[t] + d(u[t]) + noise`, with Gaussian-process priors over
+  the covariate `u` on every parameter (Geadah et al. 2025,
+  arXiv:2502.18347).  Pure NumPy/SciPy; no MATLAB counterpart.
+- **Entry points.**  `fit_clds(ys, us, *, config, seed=0) -> CLDSResult`
+  takes one `(T_k, N)` array and one covariate array per trial.
+  `clds_arrays_from_trials(trials, covariate, *, bin_size_s)` builds both
+  from `Trial` objects.  `CLDSConfig` needs `state_dim` and a
+  `dynamics_basis`: `PeriodicBasis` (angles), `IntervalBasis` (bounded
+  variables), `ProductBasis` (several columns) or `ConstantBasis`.
+- **What to compare.**  State coordinates are arbitrary: use
+  `eigenvalues(u)`, `log_likelihood` and `co_smooth` across fits, not raw
+  `A(u)` or `C(u)`.  Always fit a `ConstantBasis` baseline.
+- **Provenance.**  Written from the paper.  The authors' repository had no
+  license when this was added; do not copy from it.
+- **Not included.**  Poisson observations, missing data, uncertainty on the
+  parameters.  Details in
+  [`docs/extras/latents_clds.md`](docs/extras/latents_clds.md).
+
 ---
 
 ### 5.7 Point-process state-space EM (`PP_EM` / `PPLFP_EM`)

@@ -273,6 +273,33 @@ extras:
     (AJILE12) that motivates a robust reader in the first place.
   figures: []
 
+- demo_id: latents_clds
+  overview: |
+    Simulates a head-direction ring: at each heading the latent state decays
+    at once along the radial direction and slowly along the tangent, toward
+    a fixed point on the unit circle (the synthetic experiment of Geadah et
+    al. 2025, with a readout that does not depend on heading). Fits a CLDS
+    with a periodic basis and a constant linear system to the same trials,
+    then scores both on 20 held-out trials.
+  goal: |
+    Show how to fit and read a CLDS, and check that it recovers known
+    heading-dependent dynamics from a few trials. The data satisfy the
+    model's assumptions, so this tests the estimator, not whether CLDS
+    suits a given recording.
+  figures:
+  - filename: fig01_ring_recovery.png
+    caption: |
+      Left: true and recovered fixed points after mapping the arbitrary
+      latent axes onto the true ones. Middle: three entries of A(heading),
+      true (pale) and recovered. Right: held-out log-likelihood gain of the
+      CLDS over a constant linear system against the number of training
+      trials.
+    analysis: |
+      The recovered dynamics follow the true ones around the circle. Fixed
+      points deviate most, because the slow tangential eigenvalue of 0.9
+      multiplies small errors in b by up to ten. Most of the held-out gain
+      is present by five trials.
+
 - demo_id: latents_gpfa
   overview: |
     Simulates six reach conditions whose latent trajectories share one

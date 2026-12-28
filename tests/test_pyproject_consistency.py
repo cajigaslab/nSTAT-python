@@ -239,6 +239,7 @@ def test_every_extras_subpackage_has_corresponding_deps_group() -> None:
             "lgcp_st",
             "cox_hawkes",
             "modulated_renewal",
+            "clds",  # conditionally linear dynamical systems — numpy+scipy only
         }
     )
 

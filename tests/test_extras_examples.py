@@ -85,6 +85,8 @@ EXAMPLE_BACKING_PACKAGE: dict[str, str] = {
     # "numpy" forces the run-as-main test to execute the demo end-to-end.
     "decoding_place_field_demo": "numpy",
     "latents_gpfa_demo": "elephant",
+    # clds is pure NumPy/SciPy, so its demo always runs.
+    "latents_clds_demo": "numpy",
     # nstat.extras.spatial cluster-Cox + Gibbs demos: pure NumPy/SciPy
     # (no opt-dep beyond the core stack), so "numpy" is the always-present
     # marker that forces the run-as-main test to execute the demo.

@@ -34,6 +34,7 @@ gotchas, and links to the runnable demos under ``examples/extras/``.
    extras/decoding_place_field
    extras/spatial_point_processes
    extras/latents_gpfa
+   extras/latents_clds
    extras/matlab_rng
    extras/continuous_cif
 
@@ -104,10 +105,11 @@ Spatial — spatial & spatiotemporal point processes
    spatial.dpp_bridge
 
 
-Latents — latent-variable / dimensionality-reduction bridges
-------------------------------------------------------------
+Latents — latent-variable models of population activity
+-------------------------------------------------------
 
 .. autosummary::
    :toctree: _autosummary
 
    latents.gpfa_bridge
+   latents.clds
