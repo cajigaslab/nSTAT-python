@@ -170,7 +170,7 @@ extras:
       coincident firing; Tinkhauser et al. 2017) and a desynchronized
       "adaptive-DBS" regime (truncated bursts, units returning toward
       independent firing).  Sliding-window ISI-distance / SPIKE-distance /
-      SPIKE-synchronization (Kreuz et al. 2011/2012; Satuvuori et al. 2017)
+      SPIKE-synchronization (Kreuz et al. 2011/2013/2015; Satuvuori et al. 2017)
       track the injected ground-truth synchrony envelope, and a summary
       compares synchrony-burst-duration distributions between the two
       regimes -- the same population-level beta-synchrony biomarker

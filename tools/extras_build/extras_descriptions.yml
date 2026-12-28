@@ -319,7 +319,7 @@ extras:
     Tinkhauser et al. 2017) and a desynchronized "adaptive-DBS" regime
     (truncated bursts, independent firing).  Sliding-window
     ``isi_distance``, ``spike_distance``, and ``spike_synchronization``
-    (Kreuz et al. 2011/2012; Satuvuori et al. 2017) -- averaged over
+    (Kreuz et al. 2011/2013/2015; Satuvuori et al. 2017) -- averaged over
     every unit pair, plus the population-level
     ``pairwise_spike_distance_matrix`` -- track the injected synchrony
     envelope, and the two regimes' burst-duration distributions are

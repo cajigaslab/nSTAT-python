@@ -75,7 +75,7 @@ When ``bw_space``/``bw_time`` are not supplied, Silverman's (1986) normal
 -reference rule of thumb is used: :math:`h = \bar\sigma\, n^{-1/6}` in 2-D
 (the standard normal-reference constant is exactly 1 at :math:`d=2`) and
 :math:`h = 1.06\,\sigma\, n^{-1/5}` in 1-D.  Fuentes-Santos, Gonzalez
--Manteiga & Mateu (2018) discuss the bias/variance trade-off of this
+-Manteiga & Mateu (2017) discuss the bias/variance trade-off of this
 choice for first-order structure comparisons in point processes and
 motivate cross-validated alternatives when the normal-reference rule is
 too coarse for a given field.
@@ -89,9 +89,9 @@ References
   Point Patterns*, 3rd ed. CRC Press, Chapter 7.
 - Diggle PJ (1985). *A kernel method for smoothing point process data.*
   J. Royal Statistical Society, Series C 34(2):138-147.
-- Fuentes-Santos I, Gonzalez-Manteiga W, Mateu J (2018). *A nonparametric
+- Fuentes-Santos I, Gonzalez-Manteiga W, Mateu J (2017). *A nonparametric
   test for the comparison of first-order structures of spatial point
-  processes.* Spatial Statistics 25:44-63.
+  processes.* Spatial Statistics 22:240-260.
 - Silverman BW (1986). *Density Estimation for Statistics and Data
   Analysis.* Chapman & Hall.
 """
@@ -525,9 +525,9 @@ def intensity_st_kde(
       Spatio-Temporal Point Patterns*, 3rd ed. CRC Press, Chapter 7.
     - Diggle PJ (1985). *A kernel method for smoothing point process
       data.* JRSS-C 34(2):138-147.
-    - Fuentes-Santos I, Gonzalez-Manteiga W, Mateu J (2018). *A
+    - Fuentes-Santos I, Gonzalez-Manteiga W, Mateu J (2017). *A
       nonparametric test for the comparison of first-order structures of
-      spatial point processes.* Spatial Statistics 25:44-63.
+      spatial point processes.* Spatial Statistics 22:240-260.
     """
     points = np.atleast_2d(np.asarray(points, dtype=float))
     times = np.asarray(times, dtype=float).ravel()

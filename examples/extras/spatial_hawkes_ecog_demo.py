@@ -142,7 +142,7 @@ Statistical methods:
   space-time earthquake occurrences.* JASA 97(458):369-380.
 - Ogata Y (1998). *Space-time point-process models for earthquake
   occurrences.* Ann. Inst. Statist. Math. 50(2):379-402.
-- Miscouridou X, Bhatt S, Mohler G, Flaxman S, Bhamidi S (2022).
+- Miscouridou X, Bhatt S, Mohler G, Flaxman S, Mishra S (2022).
   *Cox-Hawkes: doubly stochastic spatiotemporal Poisson processes.* TMLR.
   (Applying it to the epilepsy core/penumbra decomposition is, to our
   knowledge, novel -- see "Novelty" above.)

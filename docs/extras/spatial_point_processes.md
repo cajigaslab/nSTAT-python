@@ -246,7 +246,7 @@ it to the individual parameters when reporting recovered structure.
 ### SBM-prior multivariate Hawkes EM (pure NumPy)
 
 Latent-block extension of the Veen-Schoenberg branching-responsibilities
-EM (Linderman, Adams & Pillow 2014).  Where `em_hawkes_exponential`
+EM (Linderman & Adams 2014).  Where `em_hawkes_exponential`
 fits a *single* univariate Hawkes with `(mu, alpha, beta)`, the SBM
 prior pools `N` processes into `K` latent communities and fits the
 `K x K` block-coupling matrix `A` plus a shared exponential decay
@@ -723,22 +723,22 @@ Poisson-CV=1 assumption on the same rescaled ISIs.
   103(482):614-624.
 - Marsan D, Lengliné O (2008). *Extending earthquakes' reach through
   cascading.* Science 319(5866):1076-1079.
-- Linderman SW, Adams RP, Pillow JW (2014). *Discovering latent network
-  structure in point process data.* NeurIPS.
+- Linderman SW, Adams RP (2014). *Discovering latent network structure in
+  point process data.* ICML, PMLR 32(2):1413-1421.
 - Diggle PJ (1985). *A kernel method for smoothing point process data.*
   Journal of the Royal Statistical Society, Series C 34(2):138-147.
 - Diggle PJ, Chetwynd AG, Haggkvist R, Morris SE (1995). *Second-order
-  analysis of space-time clustering.* Journal of the Royal Statistical
-  Society, Series C 44(1):71-86.
+  analysis of space-time clustering.* Statistical Methods in Medical
+  Research 4(2):124-136.
 - Gabriel E, Diggle PJ (2009). *Second-order analysis of inhomogeneous
   spatio-temporal point process data.* Statistica Neerlandica
   63(1):43-51.
 - Møller J, Ghorbani M (2012). *Aspects of second-order analysis of
   structured inhomogeneous spatio-temporal point processes.* Statistica
   Neerlandica 66(4):472-491.
-- Fuentes-Santos I, González-Manteiga W, Mateu J (2018). *A
+- Fuentes-Santos I, González-Manteiga W, Mateu J (2017). *A
   nonparametric test for the comparison of first-order structures of
-  spatial point processes.* Spatial Statistics 25:44-63.
+  spatial point processes.* Spatial Statistics 22:240-260.
 - Ogata Y (1998). *Space-time point-process models for earthquake
   occurrences.* Annals of the Institute of Statistical Mathematics
   50(2):379-402.
@@ -756,7 +756,7 @@ Poisson-CV=1 assumption on the same rescaled ISIs.
   Statistics — Simulation and Computation 19(2):433-450.
 - Bekas C, Kokiopoulou E, Saad Y (2007). *An estimator for the diagonal
   of a matrix.* Applied Numerical Mathematics 57(11-12):1214-1229.
-- Miscouridou X, Bhatt S, Mohler G, Flaxman S, Bhamidi S (2022).
+- Miscouridou X, Bhatt S, Mohler G, Flaxman S, Mishra S (2022).
   *Cox-Hawkes: doubly stochastic spatiotemporal Poisson processes.*
   Transactions on Machine Learning Research.
 - Celeux G, Diebolt J (1985). *The SEM algorithm: a probabilistic
