@@ -17,6 +17,12 @@ functions.  Given ``u`` the model is linear and Gaussian, so the E-step is an
 exact Kalman smoother and the M-step is a set of ridge regressions; EM climbs
 the log posterior of the weights.
 
+With ``observation_model="poisson"`` the last line becomes
+:math:`y_{tn} \sim \mathrm{Poisson}(\exp(c_n(u_t)^\top x_t + d_n(u_t)))` for
+spike counts.  The state posterior is then approximated by the best Gaussian,
+and EM climbs a lower bound on the log posterior.  This observation model is an
+nSTAT addition; the paper treats Gaussian observations only.
+
 Scope
 -----
 - :class:`CLDSConfig`, :func:`fit_clds`, :class:`CLDSResult`,
@@ -41,7 +47,7 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -52,15 +58,25 @@ from nstat.extras.latents._gp_bases import (
     PeriodicBasis,
     ProductBasis,
 )
+from nstat.extras.latents._poisson_emissions import (
+    expected_log_rates,
+    poisson_e_step,
+    update_poisson_weights,
+)
+from nstat.extras.latents._regression import (
+    MIN_VARIANCE,
+    ExpectedRegression,
+    expected_gram,
+    with_constant,
+)
 from nstat.extras.latents._tv_smoother import SmootherOutput, smooth_time_varying
 
 if TYPE_CHECKING:
     from nstat.trial import Trial
 
-# Floor on covariance eigenvalues, relative to unit-variance data.
-_MIN_VARIANCE = 1e-6
 _LARGE_REGRESSION = 500
-_CHUNK = 8192
+# EM iterations of the Gaussian model that initializes a Poisson fit.
+_WARM_START_ITERATIONS = 20
 
 
 @dataclass(frozen=True)
@@ -80,10 +96,14 @@ class CLDSConfig:
         How ``C`` (and ``d``) vary.  ``None`` keeps them constant.
     initial_basis : basis, optional
         How the mean of the first state varies.  ``None`` keeps it constant.
-    emission_offset : bool
-        Fit ``d``.  Default ``False``, as in the paper.
+    emission_offset : bool, optional
+        Fit ``d``.  By default ``False`` for Gaussian observations, as in the
+        paper, and ``True`` for Poisson observations.
     observation_noise : {"diagonal", "full"}
-        Structure of ``R``.
+        Structure of ``R``.  Not used for Poisson observations.
+    observation_model : {"gaussian", "poisson"}
+        ``"poisson"`` takes spike counts and models the log of the expected
+        count per bin.
     init : {"pca", "prior"}
         ``"pca"`` regresses on principal-component scores and is
         deterministic.  ``"prior"`` draws the dynamics from their prior, as in
@@ -102,12 +122,13 @@ class CLDSConfig:
     dynamics_basis: object
     emission_basis: object | None = None
     initial_basis: object | None = None
-    emission_offset: bool = False
+    emission_offset: bool | None = None
     observation_noise: str = "diagonal"
     init: str = "pca"
     max_iter: int = 200
     tol: float = 1e-6
     canonicalize: bool = True
+    observation_model: str = "gaussian"
 
     def __post_init__(self) -> None:
         if int(self.state_dim) < 1:
@@ -117,12 +138,19 @@ class CLDSConfig:
                 "observation_noise must be 'diagonal' or 'full'; "
                 f"got {self.observation_noise!r}"
             )
+        if self.observation_model not in ("gaussian", "poisson"):
+            raise ValueError(
+                "observation_model must be 'gaussian' or 'poisson'; "
+                f"got {self.observation_model!r}"
+            )
         if self.init not in ("pca", "prior"):
             raise ValueError(f"init must be 'pca' or 'prior'; got {self.init!r}")
         if int(self.max_iter) < 1:
             raise ValueError(f"max_iter must be >= 1; got {self.max_iter}")
         if not float(self.tol) > 0:
             raise ValueError(f"tol must be > 0; got {self.tol}")
+        if self.emission_offset is None:
+            object.__setattr__(self, "emission_offset", self.observation_model == "poisson")
         for name in ("emission_basis", "initial_basis"):
             if getattr(self, name) is None:
                 object.__setattr__(self, name, ConstantBasis())
@@ -137,7 +165,8 @@ class CLDSPosterior:
     state_means : list of (T_k, D) ndarray
     state_covariances : list of (T_k, D, D) ndarray
     log_likelihoods : (K,) ndarray
-        Marginal log-likelihood of each trial.
+        Marginal log-likelihood of each trial; for Poisson observations, a
+        lower bound on it.
     """
 
     state_means: list[np.ndarray]
@@ -163,8 +192,9 @@ class _Params:
     emissions: np.ndarray  # regressors (x, 1), or (x,) without an offset
     initial: np.ndarray  # regressor (1,)
     Q: np.ndarray
-    R: np.ndarray
+    R: np.ndarray | None  # None for Poisson observations
     Q1: np.ndarray
+    baseline: np.ndarray | None = None  # (N,) fixed log rates, Poisson only
 
 
 @dataclass(frozen=True)
@@ -220,6 +250,14 @@ def _pad(ys: Sequence[np.ndarray], us: Sequence[np.ndarray]) -> _Data:
         u_pad[k, : len(u)] = u
         u_pad[k, len(u) :] = u[-1]
     return _Data(y_pad, u_pad, lengths, np.arange(n_steps) < lengths[:, None])
+
+
+def _require_counts(data: _Data) -> None:
+    if np.any(data.y < 0) or np.any(data.y != np.round(data.y)):
+        raise ValueError(
+            "Poisson observations must be non-negative integer counts per bin; use "
+            "observation_model='gaussian' for rates or transformed counts"
+        )
 
 
 def _evaluate_basis(basis, u: np.ndarray) -> np.ndarray:
@@ -285,13 +323,37 @@ def _emission_potentials(
     return J, h, constant
 
 
+def _emissions_at(
+    weights: np.ndarray, phi: np.ndarray, dim: int
+) -> tuple[np.ndarray, np.ndarray]:
+    """``C`` and ``d`` at each row of features; ``d`` is zero without an offset."""
+    values = np.swapaxes(np.tensordot(phi, weights, axes=1), -1, -2)
+    if values.shape[-1] > dim:
+        return values[..., :dim], values[..., dim]
+    return values, np.zeros(values.shape[:-1])
+
+
 def _e_step(
-    params: _Params, features: _Features, data: _Data
+    params: _Params,
+    features: _Features,
+    data: _Data,
+    start: SmootherOutput | None = None,
 ) -> tuple[SmootherOutput, np.ndarray]:
-    """Smoothed moments and the marginal log-likelihood of each trial."""
+    """Smoothed moments and the marginal log-likelihood of each trial.
+
+    For Poisson observations the second value is a lower bound, and ``start``
+    can hold the moments from the previous iteration.
+    """
     dim = params.Q.shape[0]
     A, b = _dynamics_at(params.dynamics, features.dynamics)
     initial_mean = features.initial @ params.initial[:, 0, :]
+    if params.baseline is not None:
+        C, d = _emissions_at(params.emissions, features.emissions, dim)
+
+        def smoother(J, h):
+            return smooth_time_varying(A, b, params.Q, initial_mean, params.Q1, J, h)
+
+        return poisson_e_step(smoother, C, params.baseline + d, data.y, data.valid, start)
     J, h, constant = _emission_potentials(
         params.emissions, params.R, features.emissions, data, dim
     )
@@ -310,76 +372,9 @@ def _log_prior(params: _Params) -> float:
 # ----------------------------------------------------------------------
 
 
-@dataclass
-class _Regression:
-    """Expected sufficient statistics of ``target = W' (phi kron z) + noise``."""
-
-    gram: np.ndarray  # E[(phi kron z)(phi kron z)']
-    cross: np.ndarray  # E[(phi kron z) target']
-    target: np.ndarray  # E[target target']
-    count: int
-    shape: tuple[int, int, int] = field(repr=False)
-
-    def solve(self, noise: np.ndarray) -> np.ndarray:
-        r"""Posterior-mode weights given the noise covariance.
-
-        Solves the Sylvester equation ``G W + W S = H``.  Diagonalizing the
-        symmetric ``G`` and ``S`` turns it into one division per element.
-        """
-        g_vals, g_vecs = np.linalg.eigh(self.gram)
-        s_vals, s_vecs = np.linalg.eigh(noise)
-        rotated = g_vecs.T @ self.cross @ s_vecs
-        rotated /= np.maximum(g_vals, 0.0)[:, None] + s_vals
-        return (g_vecs @ rotated @ s_vecs.T).reshape(self.shape)
-
-    def residual_covariance(self, weights: np.ndarray, *, diagonal: bool = False) -> np.ndarray:
-        """Noise covariance given the weights, with a small eigenvalue floor.
-
-        Uses every term of the expected squared residual.  The shorter
-        ``target - W' cross`` holds only for unpenalized weights.
-        """
-        W = weights.reshape(-1, self.shape[-1])
-        fitted = W.T @ self.cross
-        S = (self.target - fitted - fitted.T + W.T @ self.gram @ W) / self.count
-        if diagonal:
-            return np.diag(np.maximum(np.diag(S), _MIN_VARIANCE))
-        return _floor_covariance(S)
-
-
-def _floor_covariance(S: np.ndarray) -> np.ndarray:
-    values, vectors = np.linalg.eigh(0.5 * (S + S.T))
-    S = (vectors * np.maximum(values, _MIN_VARIANCE)) @ vectors.T
-    return 0.5 * (S + S.T)
-
-
-def _with_constant(means: np.ndarray, second: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Append a constant regressor to ``E[x]`` and ``E[xx']``."""
-    n, dim = means.shape
-    means_1 = np.hstack([means, np.ones((n, 1))])
-    second_1 = means_1[:, :, None] * means_1[:, None, :]
-    second_1[:, :dim, :dim] = second
-    return means_1, second_1
-
-
-def _expected_gram(phi: np.ndarray, second: np.ndarray) -> np.ndarray:
-    """``sum_n (phi phi') kron E[z z']``, accumulated in chunks to bound memory."""
-    n_basis, n_regressors = phi.shape[1], second.shape[1]
-    total = np.zeros((n_basis**2, n_regressors**2))
-    for start in range(0, len(phi), _CHUNK):
-        p = phi[start : start + _CHUNK]
-        outer = (p[:, :, None] * p[:, None, :]).reshape(len(p), -1)
-        total += outer.T @ second[start : start + _CHUNK].reshape(len(p), -1)
-    size = n_basis * n_regressors
-    return (
-        total.reshape(n_basis, n_basis, n_regressors, n_regressors)
-        .transpose(0, 2, 1, 3)
-        .reshape(size, size)
-    )
-
-
 def _dynamics_regression(
     smoothed: SmootherOutput, second: np.ndarray, phi: np.ndarray, data: _Data
-) -> _Regression | None:
+) -> ExpectedRegression | None:
     pairs = data.valid[:, 1:]
     if not pairs.any():
         return None
@@ -387,13 +382,13 @@ def _dynamics_regression(
     following = smoothed.means[:, 1:][pairs]
     phi = phi[:, :-1][pairs]
     dim = now.shape[1]
-    now_1, second_1 = _with_constant(now, second[:, :-1][pairs])
+    now_1, second_1 = with_constant(now, second[:, :-1][pairs])
     # E[z_t x_{t+1}'], with z = (x, 1).
     lagged = now_1[:, :, None] * following[:, None, :]
     lagged[:, :dim] += np.swapaxes(smoothed.cross_covariances[pairs], 1, 2)
     cross = (phi.T @ lagged.reshape(len(now), -1)).reshape(-1, dim)
-    return _Regression(
-        gram=_expected_gram(phi, second_1),
+    return ExpectedRegression(
+        gram=expected_gram(phi, second_1),
         cross=cross,
         target=second[:, 1:][pairs].sum(axis=0),
         count=len(now),
@@ -403,15 +398,15 @@ def _dynamics_regression(
 
 def _emission_regression(
     smoothed: SmootherOutput, second: np.ndarray, phi: np.ndarray, data: _Data, offset: bool
-) -> _Regression:
+) -> ExpectedRegression:
     y = data.y[data.valid]
     phi = phi[data.valid]
     z, second_z = smoothed.means[data.valid], second[data.valid]
     if offset:
-        z, second_z = _with_constant(z, second_z)
+        z, second_z = with_constant(z, second_z)
     regressors = (phi[:, :, None] * z[:, None, :]).reshape(len(y), -1)
-    return _Regression(
-        gram=_expected_gram(phi, second_z),
+    return ExpectedRegression(
+        gram=expected_gram(phi, second_z),
         cross=regressors.T @ y,
         target=y.T @ y,
         count=len(y),
@@ -421,8 +416,8 @@ def _emission_regression(
 
 def _initial_regression(
     smoothed: SmootherOutput, second: np.ndarray, phi: np.ndarray
-) -> _Regression:
-    return _Regression(
+) -> ExpectedRegression:
+    return ExpectedRegression(
         gram=phi.T @ phi,
         cross=phi.T @ smoothed.means[:, 0],
         target=second[:, 0].sum(axis=0),
@@ -448,18 +443,30 @@ def _m_step(
         dynamics = regression.solve(Q)
         Q = regression.residual_covariance(dynamics)
 
-    regression = _emission_regression(
-        smoothed, second, features.emissions, data, config.emission_offset
-    )
-    emissions = regression.solve(params.R)
-    R = regression.residual_covariance(
-        emissions, diagonal=config.observation_noise == "diagonal"
-    )
+    R = params.R
+    if params.baseline is not None:
+        emissions = update_poisson_weights(
+            params.emissions,
+            params.baseline,
+            features.emissions[data.valid],
+            means[data.valid],
+            smoothed.covariances[data.valid],
+            data.y[data.valid],
+            offset=config.emission_offset,
+        )
+    else:
+        regression = _emission_regression(
+            smoothed, second, features.emissions, data, config.emission_offset
+        )
+        emissions = regression.solve(R)
+        R = regression.residual_covariance(
+            emissions, diagonal=config.observation_noise == "diagonal"
+        )
 
     regression = _initial_regression(smoothed, second, features.initial)
     initial = regression.solve(params.Q1)
     Q1 = regression.residual_covariance(initial)
-    return _Params(dynamics, emissions, initial, Q, R, Q1)
+    return _Params(dynamics, emissions, initial, Q, R, Q1, params.baseline)
 
 
 # ----------------------------------------------------------------------
@@ -498,8 +505,34 @@ def _initialize(
         Q = np.eye(dim)
     # The scores fit the leading components exactly, so start R from the
     # residual plus a share of the total variance.
-    R = params.R + np.diag(0.1 * y.var(axis=0) + _MIN_VARIANCE)
+    R = params.R + np.diag(0.1 * y.var(axis=0) + MIN_VARIANCE)
     return _Params(dynamics, params.emissions, params.initial, Q, R, np.eye(dim))
+
+
+def _initialize_poisson(
+    data: _Data, features: _Features, config: CLDSConfig, seed: int | None
+) -> _Params:
+    """Start from a brief Gaussian fit to Pearson residuals.
+
+    Around the mean count ``m``, ``(y - m) / sqrt(m)`` has unit noise variance
+    and is linear in the log rate with slope ``sqrt(m)``.
+    """
+    counts = data.y[data.valid]
+    # The added half count keeps silent channels finite.
+    mean = (counts.sum(axis=0) + 0.5) / len(counts)
+    residuals = (data.y - mean) / np.sqrt(mean) * data.valid[..., None]
+    data = replace(data, y=residuals)
+    config = replace(config, observation_model="gaussian", observation_noise="diagonal")
+    params = _initialize(data, features, config, seed)
+    for _ in range(_WARM_START_ITERATIONS):
+        smoothed, _ = _e_step(params, features, data)
+        params = _m_step(params, smoothed, features, data, config)
+    return replace(
+        params,
+        emissions=params.emissions / np.sqrt(mean),
+        R=None,
+        baseline=np.log(mean),
+    )
 
 
 def _change_coordinates(params: _Params, T: np.ndarray) -> _Params:
@@ -511,12 +544,12 @@ def _change_coordinates(params: _Params, T: np.ndarray) -> _Params:
     emissions = params.emissions.copy()
     emissions[:, :dim] = T_inv.T @ emissions[:, :dim]
     Q, Q1 = (T @ S @ T.T for S in (params.Q, params.Q1))
-    return _Params(
+    return replace(
+        params,
         dynamics=dynamics,
         emissions=emissions,
         initial=params.initial @ T.T,
         Q=0.5 * (Q + Q.T),
-        R=params.R,
         Q1=0.5 * (Q1 + Q1.T),
     )
 
@@ -570,14 +603,18 @@ class CLDSResult:
         Basis weights of ``C'``, stacked on ``d'`` when an offset is fitted.
     initial_weights : (L_m, 1, D) ndarray
     dynamics_covariance, observation_covariance, initial_covariance : ndarray
-        ``Q``, ``R`` and the covariance of the first state.
+        ``Q``, ``R`` and the covariance of the first state.  ``R`` is ``None``
+        for Poisson observations.
     log_posterior_trace : (n_iter,) ndarray
         Log posterior of the weights, up to a constant, at the start of each
         iteration.  Refers to the scaled observations and to the coordinates
-        used during fitting.
+        used during fitting.  A lower bound for Poisson observations.
     n_iter : int
     converged : bool
         ``False`` if EM stopped at ``max_iter``.
+    emission_baseline : (N,) ndarray or None
+        For Poisson observations, the log of each channel's mean count, which
+        ``C(u) x + d(u)`` modulates.  :meth:`emissions` includes it in ``d``.
     """
 
     config: CLDSConfig
@@ -585,11 +622,12 @@ class CLDSResult:
     emission_weights: np.ndarray
     initial_weights: np.ndarray
     dynamics_covariance: np.ndarray
-    observation_covariance: np.ndarray
+    observation_covariance: np.ndarray | None
     initial_covariance: np.ndarray
     log_posterior_trace: np.ndarray
     n_iter: int
     converged: bool
+    emission_baseline: np.ndarray | None = None
 
     @property
     def _params(self) -> _Params:
@@ -600,6 +638,7 @@ class CLDSResult:
             self.dynamics_covariance,
             self.observation_covariance,
             self.initial_covariance,
+            self.emission_baseline,
         )
 
     @staticmethod
@@ -614,12 +653,9 @@ class CLDSResult:
 
     def emissions(self, u: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """``C(u)`` as ``(G, N, D)`` and ``d(u)`` as ``(G, N)``."""
-        dim = self.config.state_dim
         phi = _evaluate_basis(self.config.emission_basis, self._grid(u))
-        values = np.swapaxes(np.tensordot(phi, self.emission_weights, axes=1), 1, 2)
-        if self.config.emission_offset:
-            return values[..., :dim], values[..., dim]
-        return values, np.zeros(values.shape[:2])
+        C, d = _emissions_at(self.emission_weights, phi, self.config.state_dim)
+        return C, d if self.emission_baseline is None else d + self.emission_baseline
 
     def eigenvalues(self, u: np.ndarray) -> np.ndarray:
         """Eigenvalues of ``A(u)``, largest magnitude first, ``(G, D)``."""
@@ -643,6 +679,8 @@ class CLDSResult:
             raise ValueError(
                 f"the model has {n_outputs} observed channels; ys has {data.y.shape[-1]}"
             )
+        if self.emission_baseline is not None:
+            _require_counts(data)
         return data, _featurize(self.config, data.u)
 
     def smooth(self, ys: Sequence[np.ndarray], us: Sequence[np.ndarray]) -> CLDSPosterior:
@@ -656,7 +694,11 @@ class CLDSResult:
         )
 
     def log_likelihood(self, ys: Sequence[np.ndarray], us: Sequence[np.ndarray]) -> float:
-        """Marginal log-likelihood summed over trials."""
+        """Marginal log-likelihood summed over trials.
+
+        For Poisson observations this is a lower bound, which can be compared
+        between models but not with a Gaussian model's value.
+        """
         return float(np.sum(self.smooth(ys, us).log_likelihoods))
 
     def co_smooth(
@@ -677,6 +719,7 @@ class CLDSResult:
         Returns
         -------
         list of (T_k, len(held_out)) ndarray
+            Expected observations; for Poisson observations, expected counts.
         """
         data, features = self._prepare(ys, us)
         n_outputs = data.y.shape[-1]
@@ -685,14 +728,24 @@ class CLDSResult:
         if len(held_out) == 0 or len(kept) == 0:
             raise ValueError("held_out must select some, but not all, channels")
         params = self._params
+        data_kept = replace(data, y=data.y[..., kept])
+        if params.baseline is not None:
+            reduced = replace(
+                params,
+                emissions=params.emissions[..., kept],
+                baseline=params.baseline[kept],
+            )
+            smoothed, _ = _e_step(reduced, features, data_kept)
+            C, d = _emissions_at(
+                params.emissions[..., held_out], features.emissions, params.Q.shape[0]
+            )
+            _, log_rates = expected_log_rates(
+                C, params.baseline[held_out] + d, smoothed.means, smoothed.covariances
+            )
+            return [np.exp(rates[:n]) for rates, n in zip(log_rates, data.lengths)]
         R_kept = params.R[np.ix_(kept, kept)]
-        reduced = _Params(
-            params.dynamics, params.emissions[..., kept], params.initial,
-            params.Q, R_kept, params.Q1,
-        )
-        smoothed, _ = _e_step(
-            reduced, features, _Data(data.y[..., kept], data.u, data.lengths, data.valid)
-        )
+        reduced = replace(params, emissions=params.emissions[..., kept], R=R_kept)
+        smoothed, _ = _e_step(reduced, features, data_kept)
         noise_weights = np.linalg.solve(R_kept, params.R[np.ix_(kept, held_out)])
         predictions = []
         for k, n in enumerate(data.lengths):
@@ -710,14 +763,15 @@ def fit_clds(
     config: CLDSConfig,
     seed: int | None = 0,
 ) -> CLDSResult:
-    """Fit a CLDS with Gaussian observations by expectation-maximization.
+    """Fit a CLDS by expectation-maximization.
 
     Parameters
     ----------
     ys : sequence of (T_k, N) ndarray
         Observations, one array per trial.  Trials may differ in length.
-        Values should be roughly Gaussian, such as smoothed firing rates,
-        square-root counts or LFP features.
+        For the Gaussian model, values should be roughly Gaussian, such as
+        smoothed firing rates, square-root counts or LFP features.  For the
+        Poisson model they must be spike counts.
     us : sequence of (T_k,) or (T_k, P) ndarray
         Covariate at each time bin.  ``us[k][t]`` sets the emissions at ``t``
         and the dynamics from ``t`` to ``t + 1``.
@@ -743,18 +797,24 @@ def fit_clds(
     features = _featurize(config, data.u)
     _warn_about_configuration(config, data, features)
 
+    poisson = config.observation_model == "poisson"
     observed = data.y[data.valid]
     centre = observed.mean(axis=0) if config.emission_offset else 0.0
     unit = float(np.sqrt(np.mean((observed - centre) ** 2)))
     if unit == 0:
         raise ValueError("the observations do not vary")
-    scaled = _Data(data.y / unit, data.u, data.lengths, data.valid)
+    if poisson:
+        _require_counts(data)
+        unit = 1.0
+    scaled = replace(data, y=data.y / unit)
 
-    params = _initialize(scaled, features, config, seed)
+    initialize = _initialize_poisson if poisson else _initialize
+    params = initialize(scaled, features, config, seed)
+    smoothed = None
     trace: list[float] = []
     converged = False
     for _ in range(int(config.max_iter)):
-        smoothed, log_likelihoods = _e_step(params, features, scaled)
+        smoothed, log_likelihoods = _e_step(params, features, scaled, smoothed)
         trace.append(float(np.sum(log_likelihoods)) + _log_prior(params))
         if len(trace) > 1 and abs(trace[-1] - trace[-2]) < config.tol * abs(trace[-1]):
             converged = True
@@ -762,7 +822,7 @@ def fit_clds(
         params = _m_step(params, smoothed, features, scaled, config)
 
     if config.canonicalize:
-        smoothed, _ = _e_step(params, features, scaled)
+        smoothed, _ = _e_step(params, features, scaled, smoothed)
         params = _change_coordinates(
             params, _canonical_transform(params, smoothed, features, scaled)
         )
@@ -772,11 +832,12 @@ def fit_clds(
         emission_weights=params.emissions * unit,
         initial_weights=params.initial,
         dynamics_covariance=params.Q,
-        observation_covariance=params.R * unit**2,
+        observation_covariance=None if poisson else params.R * unit**2,
         initial_covariance=params.Q1,
         log_posterior_trace=np.asarray(trace),
         n_iter=len(trace),
         converged=converged,
+        emission_baseline=params.baseline,
     )
 
 
@@ -829,7 +890,8 @@ def clds_arrays_from_trials(
         Bin width in seconds.  A final partial bin is dropped.
     transform : {"sqrt", "rate", "count"}
         Square-root counts (closest to constant noise variance), counts per
-        second, or raw counts.
+        second, or raw counts.  Use ``"count"`` with
+        ``observation_model="poisson"``.
 
     Notes
     -----

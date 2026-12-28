@@ -515,7 +515,9 @@ at once along the radial direction and slowly along the tangent, toward
 a fixed point on the unit circle (the synthetic experiment of Geadah et
 al. 2025, with a readout that does not depend on heading). Fits a CLDS
 with a periodic basis and a constant linear system to the same trials,
-then scores both on 20 held-out trials.</p>
+then scores both on 20 held-out trials. Finally drives 40 Poisson spike
+trains from the ring and fits the counts with the Poisson model and
+their square roots with the Gaussian model.</p>
 <p><strong>Run:</strong> <code>python examples/extras/latents_clds_demo.py --export-figures</code> · <a href="https://github.com/cajigaslab/nSTAT-python/blob/main/examples/extras/latents_clds_demo.py">Script</a></p>
 <div class="gallery">
 <figure><img src="figures/extras/latents_clds/fig01_ring_recovery.png" alt="fig01_ring_recovery.png" loading="lazy"><figcaption><strong>fig01_ring_recovery.png</strong><br>Left: true and recovered fixed points after mapping the arbitrary
@@ -554,6 +556,45 @@ ax_gain.set_ylim(0, 1.15 * max(gains))
 for ax in (ax_ring, ax_A, ax_gain):
     ax.spines[[&quot;top&quot;, &quot;right&quot;]].set_visible(False)
 fig.tight_layout()</code></pre></details></figure>
+<figure><img src="figures/extras/latents_clds/fig02_sparse_counts.png" alt="fig02_sparse_counts.png" loading="lazy"><figcaption><strong>fig02_sparse_counts.png</strong><br>Eigenvalue magnitudes of A(heading) recovered from the spike counts of
+40 neurons, at a mean of 1 (left) and 0.05 (right) spikes per bin.
+Solid lines are the larger eigenvalue, dashed the smaller; grey marks
+the true values, 0.9 and 0.</figcaption><div class="analysis">At one spike per bin the two models agree. At 0.05 the Poisson model
+still recovers both eigenvalues, while the Gaussian model
+underestimates the slow one. How badly it does so varies between
+simulated datasets, and this is one of the worse cases: in three
+others with 40 neurons its average was 0.80 to 0.86.</div><details class="code-detail"><summary>Show generating code</summary><pre><code class="language-python">count_rng = np.random.default_rng([seed, 1])
+observation_models = ((&quot;poisson&quot;, None, &quot;tab:blue&quot;), (&quot;gaussian&quot;, np.sqrt, &quot;tab:orange&quot;))
+eigenvalue_error = {}
+fig_counts, axes = plt.subplots(1, 2, figsize=(9, 3.8), sharey=True)
+for ax, spikes_per_bin in zip(axes, SPIKES_PER_BIN):
+    counts, count_us = simulate_counts(spikes_per_bin, count_rng)
+    for value, label in ((TANGENT_EIGENVALUE, &quot;true&quot;), (0.0, None)):
+        ax.axhline(value, color=&quot;0.75&quot;, lw=4, label=label)
+    for model, transform, color in observation_models:
+        fit_counts = fit_clds(
+            [y if transform is None else transform(y) for y in counts],
+            count_us,
+            config=CLDSConfig(
+                state_dim=2, dynamics_basis=PeriodicBasis(),
+                emission_offset=True, observation_model=model,
+            ),
+        )
+        sizes = np.abs(fit_counts.eigenvalues(grid))
+        error = float(np.mean(np.abs(sizes[:, 0] - TANGENT_EIGENVALUE)))
+        eigenvalue_error[model, spikes_per_bin] = error
+        print(f&quot;  {spikes_per_bin:g} spikes per bin, {model}: eigenvalue error {error:.3f}&quot;)
+        label = &quot;Poisson, counts&quot; if model == &quot;poisson&quot; else &quot;Gaussian, sqrt counts&quot;
+        ax.plot(np.degrees(grid), sizes[:, 0], color=color, lw=1.8, label=label)
+        ax.plot(np.degrees(grid), sizes[:, 1], color=color, lw=1.8, ls=&quot;--&quot;)
+    ax.set(
+        xlabel=&quot;heading (degrees)&quot;, xticks=[0, 90, 180, 270, 360],
+        title=f&quot;Mean count {spikes_per_bin:g} per bin&quot;,
+    )
+    ax.spines[[&quot;top&quot;, &quot;right&quot;]].set_visible(False)
+axes[0].set_ylabel(&quot;eigenvalue magnitude of A&quot;)
+axes[0].legend(loc=&quot;center&quot;)
+fig_counts.tight_layout()</code></pre></details></figure>
 </div>
 </section>
 <section class="example" id="latents_gpfa">

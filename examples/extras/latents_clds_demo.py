@@ -5,7 +5,8 @@ dynamical system (CLDS; Geadah et al. 2025).
 **Question.** A head-direction circuit holds its activity near a point on a
 ring that moves with the animal's heading. No single linear system can do
 that. Can a CLDS, which is linear once the heading is known, recover how the
-dynamics change with heading, and how many trials does it need?
+dynamics change with heading, how many trials does it need, and can it work
+from sparse spike counts?
 
 Ground truth
 ------------
@@ -22,6 +23,10 @@ same trials. Latent coordinates are arbitrary, so the fit is mapped onto the
 true axes through the known readout before parameters are compared. Held-out
 log-likelihood needs no such mapping.
 
+The same ring then drives 40 Poisson spike trains, at one and at 0.05 spikes
+per bin on average. A CLDS with Poisson observations is compared with the
+Gaussian CLDS fitted to square-root counts.
+
 The data come from the model class being fitted. The demo shows that the
 estimator works, not that CLDS suits a given recording.
 
@@ -29,6 +34,8 @@ Figure
 ------
 ``fig01_ring_recovery.png``: true and recovered fixed points; entries of
 ``A(theta)``; held-out gain over the constant system against trial count.
+``fig02_sparse_counts.png``: eigenvalue magnitudes of ``A(theta)`` recovered
+from spike counts by the Poisson and Gaussian models.
 
 Reference
 ---------
@@ -62,6 +69,9 @@ N_BINS = 100
 TRIAL_COUNTS = (2, 5, 10, 20)
 N_TEST_TRIALS = 20
 TANGENT_EIGENVALUE = 0.9
+N_NEURONS = 40
+N_COUNT_TRIALS = 20
+SPIKES_PER_BIN = (1.0, 0.05)
 
 
 def true_dynamics(theta: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -71,21 +81,39 @@ def true_dynamics(theta: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return TANGENT_EIGENVALUE * tangent[..., :, None] * tangent[..., None, :], radial
 
 
+def simulate_states(rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
+    """Latent states and headings of one trial."""
+    theta = rng.uniform(0, 2 * np.pi) + np.cumsum(0.5 * rng.standard_normal(N_BINS))
+    A, b = true_dynamics(theta)
+    x = np.empty((N_BINS, 2))
+    x[0] = rng.standard_normal(2)
+    for t in range(N_BINS - 1):
+        x[t + 1] = A[t] @ x[t] + b[t] + 0.2 * rng.standard_normal(2)
+    return x, theta
+
+
 def simulate(
     n_trials: int, readout: np.ndarray, rng: np.random.Generator
 ) -> tuple[list[np.ndarray], list[np.ndarray]]:
-    """Observations and headings, one array per trial."""
+    """Noisy linear observations and headings, one array per trial."""
     ys, headings = [], []
     for _ in range(n_trials):
-        theta = rng.uniform(0, 2 * np.pi) + np.cumsum(0.5 * rng.standard_normal(N_BINS))
-        A, b = true_dynamics(theta)
-        x = np.empty((N_BINS, 2))
-        x[0] = rng.standard_normal(2)
-        for t in range(N_BINS - 1):
-            x[t + 1] = A[t] @ x[t] + b[t] + 0.2 * rng.standard_normal(2)
+        x, theta = simulate_states(rng)
         ys.append(x @ readout.T + 0.5 * rng.standard_normal((N_BINS, N_CHANNELS)))
         headings.append(theta)
     return ys, headings
+
+
+def simulate_counts(
+    spikes_per_bin: float, rng: np.random.Generator
+) -> tuple[list[np.ndarray], list[np.ndarray]]:
+    """Spike counts with log-linear tuning to the state, and headings."""
+    readout = 0.5 * rng.standard_normal((N_NEURONS, 2))
+    trials = [simulate_states(rng) for _ in range(N_COUNT_TRIALS)]
+    relative = [np.exp(x @ readout.T) for x, _ in trials]
+    scale = spikes_per_bin / np.mean(relative)
+    counts = [rng.poisson(scale * r).astype(float) for r in relative]
+    return counts, [theta for _, theta in trials]
 
 
 def run_demo(
@@ -164,16 +192,55 @@ def run_demo(
     fig.tight_layout()
     # === END FIGURE ===
 
+    # === FIGURE: fig02_sparse_counts.png ===
+    count_rng = np.random.default_rng([seed, 1])
+    observation_models = (("poisson", None, "tab:blue"), ("gaussian", np.sqrt, "tab:orange"))
+    eigenvalue_error = {}
+    fig_counts, axes = plt.subplots(1, 2, figsize=(9, 3.8), sharey=True)
+    for ax, spikes_per_bin in zip(axes, SPIKES_PER_BIN):
+        counts, count_us = simulate_counts(spikes_per_bin, count_rng)
+        for value, label in ((TANGENT_EIGENVALUE, "true"), (0.0, None)):
+            ax.axhline(value, color="0.75", lw=4, label=label)
+        for model, transform, color in observation_models:
+            fit_counts = fit_clds(
+                [y if transform is None else transform(y) for y in counts],
+                count_us,
+                config=CLDSConfig(
+                    state_dim=2, dynamics_basis=PeriodicBasis(),
+                    emission_offset=True, observation_model=model,
+                ),
+            )
+            sizes = np.abs(fit_counts.eigenvalues(grid))
+            error = float(np.mean(np.abs(sizes[:, 0] - TANGENT_EIGENVALUE)))
+            eigenvalue_error[model, spikes_per_bin] = error
+            print(f"  {spikes_per_bin:g} spikes per bin, {model}: eigenvalue error {error:.3f}")
+            label = "Poisson, counts" if model == "poisson" else "Gaussian, sqrt counts"
+            ax.plot(np.degrees(grid), sizes[:, 0], color=color, lw=1.8, label=label)
+            ax.plot(np.degrees(grid), sizes[:, 1], color=color, lw=1.8, ls="--")
+        ax.set(
+            xlabel="heading (degrees)", xticks=[0, 90, 180, 270, 360],
+            title=f"Mean count {spikes_per_bin:g} per bin",
+        )
+        ax.spines[["top", "right"]].set_visible(False)
+    axes[0].set_ylabel("eigenvalue magnitude of A")
+    axes[0].legend(loc="center")
+    fig_counts.tight_layout()
+    # === END FIGURE ===
+
     figure_paths: list[Path] = []
     if export_figures:
         export_dir = Path(
             export_dir or REPO_ROOT / "docs" / "figures" / "extras" / "latents_clds"
         )
         export_dir.mkdir(parents=True, exist_ok=True)
-        path = export_dir / "fig01_ring_recovery.png"
-        fig.savefig(path, dpi=180, facecolor="w", edgecolor="none")
-        figure_paths.append(path)
-        print(f"  Saved: {path}")
+        for figure, name in (
+            (fig, "fig01_ring_recovery.png"),
+            (fig_counts, "fig02_sparse_counts.png"),
+        ):
+            path = export_dir / name
+            figure.savefig(path, dpi=180, facecolor="w", edgecolor="none")
+            figure_paths.append(path)
+            print(f"  Saved: {path}")
     if visible:
         plt.show()
     else:
@@ -182,6 +249,7 @@ def run_demo(
         "trial_counts": TRIAL_COUNTS,
         "held_out_gain_per_bin": gains,
         "dynamics_rmse": A_rmse,
+        "eigenvalue_error": eigenvalue_error,
         "figure_paths": [str(p) for p in figure_paths],
     }
 
@@ -189,7 +257,7 @@ def run_demo(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Head-direction ring recovered with a CLDS.")
     parser.add_argument("--seed", type=int, default=20261227, help="Simulation seed.")
-    parser.add_argument("--export-figures", action="store_true", help="Write the PNG.")
+    parser.add_argument("--export-figures", action="store_true", help="Write the PNGs.")
     parser.add_argument("--export-dir", type=Path, default=None, help="Override the PNG folder.")
     parser.add_argument("--show", action="store_true", help="Display the figure.")
     parser.add_argument("--no-display", action="store_true", help="Run without a display.")
