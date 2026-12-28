@@ -17,7 +17,7 @@ explicitly built to detect and truncate those bursts, shortening burst
 duration relative to the untreated ("OFF") state (Tinkhauser et al.
 2017).  This demo asks: **can time-resolved, parameter-free spike-train
 synchrony metrics -- ISI-distance, SPIKE-distance, and
-SPIKE-synchronization (Kreuz et al. 2011; Kreuz et al. 2012; Satuvuori
+SPIKE-synchronization (Kreuz et al. 2011, 2013, 2015; Satuvuori
 et al. 2017) -- track the emergence and collapse of that population-level
 beta-burst synchrony directly from spike trains, well enough to separate
 a Parkinsonian-OFF regime from an adaptive-DBS regime?**
@@ -88,8 +88,9 @@ stimulation.
 References:
 
 - Kreuz T et al. (2011). J Neurosci Methods 195:92 (ISI-distance).
-- Kreuz T et al. (2012). J Neurophysiol 109:1457 (SPIKE-distance /
-  SPIKE-synchronization).
+- Kreuz T et al. (2013). J Neurophysiol 109:1457 (SPIKE-distance).
+- Kreuz T et al. (2015). J Neurophysiol 113:3432
+  (SPIKE-synchronization).
 - Satuvuori E et al. (2017). J Neurosci Methods 287:25 (spike-train
   synchrony measures across multiple time scales).
 - Tinkhauser G, Pogosyan A, Little S, Beudel M, Herz DM, Tan H, Brown P
