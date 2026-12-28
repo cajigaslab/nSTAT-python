@@ -555,9 +555,9 @@ entries:
   matlab_png: helpfiles/HybridFilterExample_02.png
   python_png: docs/notebook_galleries/HybridFilterExample/fig_002.png
   figure_description: "HybridFilterExample HybridFilterExample_02 ↔ fig_002"
-  ssim_threshold: 0.58
+  ssim_threshold: 0.545
   stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.603; threshold ~0.85×baseline."
+  notes: "Baseline 0.568 measured 2026-12-28, after both toolboxes corrected decoding toward a reach target (nSTAT#145). Both pictures show the same result; layout, colours and the random spikes differ. Was 0.603."
 - topic: NetworkTutorial
   matlab_png: helpfiles/NetworkTutorial_01.png
   python_png: docs/notebook_galleries/NetworkTutorial/fig_001.png
