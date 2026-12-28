@@ -28,7 +28,7 @@
   and `all-extras` pin `numpy>=2.0` even though core only requires `>=1.24`.
   `statsmodels>=0.14.6` specifically (older imports removed
   `scipy._lib._util._lazywhere`).
-- Package version currently `0.5.7` in `pyproject.toml` (cross-checked against
+- Package version: see `pyproject.toml` (cross-checked against
   `CITATION.cff`/`RELEASE_NOTES.md` by `tests/test_version_sync.py` — treat
   `pyproject.toml` as the live source, other docs like `CLAUDE.md` may lag by
   a patch version).

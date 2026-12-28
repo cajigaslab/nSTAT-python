@@ -6,48 +6,34 @@
 > section into `RELEASE_NOTES.md`, bump the four version-bearing files,
 > and run `make release-check`.
 >
-> _Last refresh: 2026-06-10 — post v0.4.5 (documentation hygiene, theme
-> polish, CI billing conservation, onboarding additions)._
+> _Last refresh: 2026-12-28 — post v0.7.0._
 >
-> **Current state (2026-10):** v0.6.0 is code-complete and version-synced
-> (`pyproject.toml`, `CITATION.cff`, `docs/conf.py`, `AGENT_GUIDE.md`,
-> `RELEASE_NOTES.md`) but not yet tagged, released, or published.
+> **Current state:** v0.7.0 (2026-12-27) is the latest release. It is
+> tagged, published on GitHub and PyPI, and version-synced across
+> `pyproject.toml`, `CITATION.cff`, `docs/conf.py`, `AGENT_GUIDE.md` and
+> `RELEASE_NOTES.md`.
 
 ## PyPI publishing — operational
 
 `v0.4.1` shipped the OIDC Trusted-Publisher pattern
-(`.github/workflows/publish.yml`), and every release since (v0.4.2 →
-v0.4.5) has auto-published on tag push. The one-time PyPI account /
+(`.github/workflows/publish.yml`), and releases since then
+auto-publish on tag push. The one-time PyPI account /
 Trusted-Publisher / `pypi` GitHub-Environment configuration is **done** —
 no further setup needed. The workflow asserts `git tag ==
 pyproject.toml version` at build time, so a forgotten version bump
 cannot ship.
 
-## Next release — v0.4.6 (small/medium docs follow-up; ship when ready)
+## Next release
 
-The natural follow-up to v0.4.5's hygiene work. Likely scope (in priority
-order):
+No scope is recorded here yet. The v0.4.6 documentation items that used to be listed
+here (glossary links, `00_getting_started.ipynb`, the notebook ↔ concepts
+crosswalk) shipped in v0.4.6.
 
-- **Glossary first-mention cross-linking** across the 14 concepts pages.
-  Each first occurrence of a defined term (CIF, KS test, PPAF, multitaper,
-  etc.) becomes `[term](glossary.md#term)`. Bulk-mechanical, high value
-  for students.
-- **`notebooks/00_getting_started.ipynb`** — a runnable end-to-end notebook
-  mirroring `intro.html`. Closes the gap between the API-tour HTML and the
-  29 reference notebooks.
-- **Notebook ↔ concepts crosswalk** — a table mapping each concepts page
-  to the notebooks/tutorials that demonstrate it. Either in `docs/Examples.md`
-  or a new `docs/notebook_galleries.md`. 29 notebooks need a goal-oriented index.
-- **`notebooks/` index page** if the crosswalk grows large enough.
+## Queued methods (no version assigned)
 
-## Future release — v0.5.0 (queued; ship when upstream is ready)
+These live in `nstat.extras`, each with its own opt-dep group where it needs
+one. Check upstream code and its license before starting.
 
-The Tier 3 extras need upstream code + license verification before
-shipping. Each lives in `nstat.extras` with its own opt-dep group.
-
-- **Tier 3.1 — CLDS** (Geadah NeurIPS 2025): condition-dependent linear
-  dynamics; builds on the EM bridge. Needs upstream-code availability
-  + LICENSE verification.
 - **Tier 3.2 — NPNR**: Bayesian nonparametric (non-)renewal point
   processes (variational GP). Complements the marked time-rescaling test
   from Tier 1.1 by directly characterizing the rescaled-ISI structure
@@ -69,13 +55,14 @@ When ready to tag, follow the same flow used since v0.4.1:
    - `docs/conf.py` → `release = "X.Y.Z"`
    - `AGENT_GUIDE.md` → `Package version: X.Y.Z.` and `Updated:` line.
 3. Add a `## vX.Y.Z — <date>` section at the top of `RELEASE_NOTES.md`.
-4. Write `docs/changes/<date>-vX.Y.Z-<slug>.html` (per-iteration change page,
-   light theme — copy a recent neighbor as the template).
-5. Add a top-of-list entry to `docs/changes/whats_new.html` pointing at
-   the new change page.
-6. Run `make release-check` (= `version-check + freshness-check + test +
-   docs-strict + regen`). Locally a few unrelated env-mismatch failures
-   may show — fine to tag based on green CI.
+4. Add a top-of-list entry to `docs/changes/whats_new.html` that links to
+   the new `RELEASE_NOTES.md` section. (Releases up to v0.4.6 had their own
+   `docs/changes/<date>-vX.Y.Z-<slug>.html` page; later ones do not.)
+5. Update the README and `docs/extras/` pages for any new or changed API.
+6. Run `make release-check` (= `ci-green-check + version-check +
+   freshness-check + test + docs-strict + regen + notebooks-check`).
+   Locally a few unrelated env-mismatch failures may show — fine to tag
+   based on green CI.
 7. Open PR, merge to `main`.
 8. `git tag vX.Y.Z <merge-sha>` and `git push origin vX.Y.Z`. The
    `publish.yml` workflow auto-uploads to PyPI. If the GitHub
