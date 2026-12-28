@@ -171,12 +171,31 @@ def min_contrast_estimator(
             ),
         )
 
+    # The contrast is typically 1e-3 or smaller, so on its raw scale L-BFGS-B's
+    # absolute gradient tolerance (1e-5) is met almost anywhere.  Minimise it
+    # relative to the contrast of complete spatial randomness (g = 1); the
+    # raw value is reported.
+    usable = np.isfinite(g_emp) & (g_emp > 0.0)
+    scale = float(simpson((g_emp[usable] ** q - 1.0) ** 2, x=r_grid[usable]))
+    if not (np.isfinite(scale) and scale > 0.0):
+        scale = 1.0
+
+    # Parameters can differ by orders of magnitude (a cluster scale of 0.02
+    # against 30 parents per unit area), so optimise them in units of theta0.
+    unit = np.where(theta0 != 0.0, np.abs(theta0), 1.0)
+    unit_bounds = None
+    if bounds is not None:
+        unit_bounds = [
+            (None if lo is None else lo / u, None if hi is None else hi / u)
+            for (lo, hi), u in zip(bounds, unit)
+        ]
+
     try:
         res = minimize(
-            _objective,
-            theta0,
+            lambda x: _objective(x * unit) / scale,
+            theta0 / unit,
             method="L-BFGS-B",
-            bounds=bounds,
+            bounds=unit_bounds,
         )
     except Exception as exc:  # pragma: no cover - defensive
         g_mod_final = np.asarray(
@@ -191,10 +210,11 @@ def min_contrast_estimator(
             message=f"optimizer raised: {exc!r}",
         )
 
-    g_mod_final = np.asarray(g_model_fn(r_grid, res.x), dtype=float).ravel()
+    theta_hat = np.asarray(res.x, dtype=float) * unit
+    g_mod_final = np.asarray(g_model_fn(r_grid, theta_hat), dtype=float).ravel()
     return MinContrastResult(
-        theta_hat=np.asarray(res.x, dtype=float),
-        objective_value=float(res.fun),
+        theta_hat=theta_hat,
+        objective_value=float(res.fun) * scale,
         g_model_at_theta=g_mod_final,
         n_iter=int(res.nit),
         success=bool(res.success),
@@ -255,13 +275,43 @@ def _empirical_pair_correlation(
     return np.asarray(g_emp, dtype=float), lam
 
 
+def _scan_start(
+    g_emp: np.ndarray,
+    g_model_fn: Callable[[np.ndarray, np.ndarray], np.ndarray],
+    r_grid: np.ndarray,
+    diam: float,
+    area: float,
+    n_points: int,
+    q: float = 0.25,
+) -> np.ndarray:
+    """Default ``(scale, intensity_parent)`` start: best point of a log grid.
+
+    The contrast surface has a nearly flat region at large cluster scales
+    where L-BFGS-B stops and still reports success, so one fixed start is
+    not safe.  The grid spans cluster scales of 0.2% to 25% of the window
+    diagonal, and parent counts from 1 to ``n_points`` in the window.
+    """
+    best, best_value = np.array([0.1 * diam, 10.0], dtype=float), np.inf
+    usable = np.isfinite(g_emp) & (g_emp > 0.0)
+    if usable.sum() < 4:
+        return best
+    r, target = r_grid[usable], g_emp[usable] ** q
+    for scale in np.geomspace(0.002 * diam, 0.25 * diam, 25):
+        for lam_p in np.geomspace(1.0, max(n_points, 2), 25) / area:
+            theta = np.array([scale, lam_p])
+            value = float(simpson((target - g_model_fn(r, theta) ** q) ** 2, x=r))
+            if value < best_value:
+                best, best_value = theta, value
+    return best
+
+
 def fit_thomas(
     points: np.ndarray,
     domain: tuple[tuple[float, float], tuple[float, float]],
     r_grid: np.ndarray,
     theta0: tuple[float, float] | np.ndarray | None = None,
     *,
-    grid_search_fallback: bool = False,  # noqa: ARG001 (reserved for future use)
+    grid_search_fallback: bool = False,  # noqa: ARG001 (kept for compatibility)
 ) -> MinContrastResult:
     r"""Fit a :class:`~.cluster_cox.ThomasProcess` by minimum contrast.
 
@@ -281,13 +331,11 @@ def fit_thomas(
     r_grid
         1-D lag grid.
     theta0
-        Optional initial ``(sigma, intensity_parent)``.  Default:
-        ``(0.1 * diam, 10.0)``.
+        Optional initial ``(sigma, intensity_parent)``.  Default: the best
+        point of a coarse log-spaced grid scan of the contrast.
     grid_search_fallback
-        Reserved — currently unused (the L-BFGS-B optimiser converges
-        reliably for the Thomas closed form within the brief's
-        tolerance).  Kept in the signature so a future enhancement can
-        switch on a coarse grid pre-scan without breaking callers.
+        Unused; kept so existing callers do not break.  The grid scan
+        always runs when ``theta0`` is omitted.
 
     Returns
     -------
@@ -296,12 +344,10 @@ def fit_thomas(
     """
     pts = np.asarray(points, dtype=float)
     r_grid = np.asarray(r_grid, dtype=float).ravel()
-    _, _, _, _, _, diam = _domain_extent(domain)
+    _, _, _, _, area, diam = _domain_extent(domain)
     g_emp, _ = _empirical_pair_correlation(pts, domain, r_grid)
 
-    if theta0 is None:
-        theta0 = np.array([0.1 * diam, 10.0], dtype=float)
-    else:
+    if theta0 is not None:
         theta0 = np.asarray(theta0, dtype=float).ravel()
         if theta0.shape != (2,):
             raise ValueError(
@@ -319,6 +365,9 @@ def fit_thomas(
             return np.full_like(r, np.nan, dtype=float)
         return thomas_pair_correlation(r, sigma, lam_p, 1.0)
 
+    if theta0 is None:
+        theta0 = _scan_start(g_emp, _g_thomas, r_grid, diam, area, pts.shape[0])
+
     return min_contrast_estimator(
         g_emp,
         _g_thomas,
@@ -334,24 +383,23 @@ def fit_matern_cluster(
     r_grid: np.ndarray,
     theta0: tuple[float, float] | np.ndarray | None = None,
     *,
-    grid_search_fallback: bool = False,  # noqa: ARG001 (reserved for future use)
+    grid_search_fallback: bool = False,  # noqa: ARG001 (kept for compatibility)
 ) -> MinContrastResult:
     r"""Fit a :class:`~.cluster_cox.MaternClusterProcess` by minimum contrast.
 
     Estimates ``(radius, intensity_parent)``; see :func:`fit_thomas` for
     the ``mu_offspring`` caveat.
 
-    Default ``theta0 = (0.1 * diam, 10.0)``; bounds
+    Default ``theta0``: best point of a coarse grid scan, as in
+    :func:`fit_thomas`; bounds
     ``[(1e-6, None), (1e-3, None)]``.
     """
     pts = np.asarray(points, dtype=float)
     r_grid = np.asarray(r_grid, dtype=float).ravel()
-    _, _, _, _, _, diam = _domain_extent(domain)
+    _, _, _, _, area, diam = _domain_extent(domain)
     g_emp, _ = _empirical_pair_correlation(pts, domain, r_grid)
 
-    if theta0 is None:
-        theta0 = np.array([0.1 * diam, 10.0], dtype=float)
-    else:
+    if theta0 is not None:
         theta0 = np.asarray(theta0, dtype=float).ravel()
         if theta0.shape != (2,):
             raise ValueError(
@@ -368,6 +416,9 @@ def fit_matern_cluster(
         if radius <= 0 or lam_p <= 0:
             return np.full_like(r, np.nan, dtype=float)
         return matern_cluster_pair_correlation(r, radius, lam_p, 1.0)
+
+    if theta0 is None:
+        theta0 = _scan_start(g_emp, _g_matern, r_grid, diam, area, pts.shape[0])
 
     return min_contrast_estimator(
         g_emp,

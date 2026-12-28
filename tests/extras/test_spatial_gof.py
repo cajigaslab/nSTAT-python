@@ -287,6 +287,42 @@ def test_edge_correction_border_returns_nan_when_no_usable_events():
     assert np.isnan(K[0])
 
 
+@pytest.mark.parametrize("estimator", [pair_correlation, k_inhom])
+def test_edge_correction_border_does_not_depend_on_point_order(estimator):
+    """Relisting the same events must not change the estimate."""
+    pts = np.random.default_rng(0).uniform(0, 1, size=(200, 2))
+    # Order by distance to the window edge: usable focal points first or last.
+    order = np.argsort(np.minimum(pts, 1.0 - pts).min(axis=1))
+    r_grid = np.array([0.05, 0.1, 0.2, 0.3])
+
+    def run(p):
+        # Inhomogeneous rate, so the pair weights are exercised too.
+        lam = 200.0 * (0.5 + p[:, 0])
+        return estimator(p, lam, r_grid, domain=DOMAIN, edge_correction="border")
+
+    np.testing.assert_allclose(run(pts[order]), run(pts[order[::-1]]), rtol=1e-10)
+
+
+def test_edge_correction_border_k_matches_ordered_pair_definition():
+    """K-hat(r) = sum over usable focal i and all j != i of 1[d_ij <= r] /
+    (lam_i lam_j), over the eroded-window area."""
+    pts = np.random.default_rng(1).uniform(0, 1, size=(60, 2))
+    lam = 60.0 * (0.5 + pts[:, 0])
+    r_grid = np.array([0.1, 0.25])
+    expected = []
+    for r in r_grid:
+        total = 0.0
+        for i in range(len(pts)):
+            if min(pts[i].min(), (1.0 - pts[i]).min()) < r:
+                continue
+            for j in range(len(pts)):
+                if j != i and np.hypot(*(pts[i] - pts[j])) <= r:
+                    total += 1.0 / (lam[i] * lam[j])
+        expected.append(total / (1.0 - 2.0 * r) ** 2)
+    K = k_inhom(pts, lam, r_grid, domain=DOMAIN, edge_correction="border")
+    np.testing.assert_allclose(K, expected, rtol=1e-10)
+
+
 def test_edge_correction_invalid_name_raises():
     rng = np.random.default_rng(0)
     pts = rng.uniform(0, 1, size=(10, 2))
