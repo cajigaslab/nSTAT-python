@@ -1427,6 +1427,25 @@ Schema for each entry:
 
 ---
 
+### Bug: PPSS_EM stops when the expected complete-data log-likelihood falls
+
+- **MATLAB location:** `+nstat/+decoding/SSGLM.m` `PPSS_EM` and `PPSS_EMFB` in `cajigaslab/nSTAT@1ddc5a6`
+- **Defect class:** Bug
+- **MATLAB behavior:** `PPSS_EM` ends when `logll` falls and returns the step with the highest `logll`. `logll` is the expected complete-data
+  log-likelihood (Eq. A2 of Czanner et al. 2008). It falls at once when `Q` has to grow from its start value, so EM returns the start
+  value after two or three steps. The gold fixture shows this: `Qhat` equals `Q0`, `gammahat` equals `gamma0`, `nIter` is 2.
+  `PPSS_EMFB` also returns the states of its last pass with the `Qhat` of its best pass, and both take `log(det(Q))` of a
+  product that underflows for many basis functions.
+- **Correct behavior:** The log-likelihood of the observed spikes is the expected complete-data log-likelihood minus the expected log posterior of
+  the states (Czanner et al. 2008, J Neurophysiol 99:2672-2693, Eqs. A6-A7). Python uses it to choose the step to return and ends the
+  loop when the parameters settle. Checked against exact integration in `tests/test_ssglm_em_convergence.py`.
+- **Python implementation:** `nstat/decoding_algorithms.py` `PPSS_EM`, `PPSS_EMFB`, `PPSS_EStep`, `_ssglm_observed_logll`
+- **Fixture impact:** `v9_PPSS_EM.mat` unchanged; the drift recipe compares the states at the step that MATLAB returned
+- **Discovered:** 2026-12-30
+- **Upstream status:** not-fixed-upstream
+
+---
+
 ## Reviewer checklist for parity-affecting PRs
 
 - [ ] Every modified gold fixture has a defects-ledger entry
