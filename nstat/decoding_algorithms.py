@@ -3593,7 +3593,7 @@ class DecodingAlgorithms:
         J = gamma_new.size
 
         # Newton-Raphson for gamma (history coefficients)
-        if windowTimes is not None and len(windowTimes) > 0 and J > 0 and np.any(gamma_new != 0):
+        if windowTimes is not None and len(windowTimes) > 0 and J > 0:
             # A window that never holds a spike (refractory period) has its optimum
             # at -inf. Its coefficient gets the value of the clamp below at once.
             free = np.sum([Hk.T @ row for Hk, row in zip(HkAll, dN, strict=True)], axis=0) > 0

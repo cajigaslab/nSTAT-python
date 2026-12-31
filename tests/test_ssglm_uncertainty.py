@@ -139,7 +139,7 @@ def test_cross_covariance_is_symmetric_for_coupled_states():
     assert np.linalg.eigvalsh(joint).min() > 0
 
 
-@pytest.mark.parametrize("start", [-1.0, -3.0])
+@pytest.mark.parametrize("start", [0.0, -1.0, -3.0])
 @pytest.mark.parametrize("fitType", ["poisson", "binomial"])
 def test_history_coefficients_reach_their_maximum(fitType, start):
     dN, x0, HkAll = _trials_with_history(fitType)
