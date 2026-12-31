@@ -1,10 +1,13 @@
 # Release Notes
 
-## Unreleased
+## v0.8.0 — 2026-12-31
 
-**Results change if you used the state-space GLM: `ssglm`, `ssglmFB`,
-`PPSS_EM`, `PPSS_EMFB`, `ComputeStimulusCIs`, `computeSpikeRateCIs` or
-`computeSpikeRateDiffCIs`. Run those fits again.**
+Corrected state-space GLM. **Results change. Run your fits again if you used
+`ssglm`, `ssglmFB`, `PPSS_EM`, `PPSS_EMFB`, `ComputeStimulusCIs`,
+`computeSpikeRateCIs` or `computeSpikeRateDiffCIs`.** Estimates of `psthGLM`
+move a little, because of the edges of its pulses.
+
+nSTAT v1.8.0 for MATLAB has the same corrections (cajigaslab/nSTAT#150).
 
 **Fixed** (`DecodingAlgorithms`, state-space GLM)
 
@@ -41,7 +44,8 @@
   was only in Python.
 - EM finds the history coefficients of binomial fits. A wrong second derivative
   in `PPSS_MStep` made its steps far too small, so the coefficients stayed at
-  their start value. Poisson fits had the right one.
+  their start value. Poisson fits had the right one. In fits of both types, the
+  coefficients stayed at zero when all of them started there.
 - The standard errors in the `FitResult` are right. `ssglm` reported 1 for every
   variance and history coefficient. `ssglmFB` used `estimateInfoMat`, which had
   wrong powers of the variance between trials and the same wrong second

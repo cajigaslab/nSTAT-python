@@ -6,9 +6,9 @@
 > section into `RELEASE_NOTES.md`, bump the four version-bearing files,
 > and run `make release-check`.
 >
-> _Last refresh: 2026-12-28 — post v0.7.0._
+> _Last refresh: 2026-12-31 — post v0.8.0._
 >
-> **Current state:** v0.7.0 (2026-12-27) is the latest release. It is
+> **Current state:** v0.8.0 (2026-12-31) is the latest release. It is
 > tagged, published on GitHub and PyPI, and version-synced across
 > `pyproject.toml`, `CITATION.cff`, `docs/conf.py`, `AGENT_GUIDE.md` and
 > `RELEASE_NOTES.md`.

@@ -46,6 +46,24 @@
   </header>
 
   <div class="entry">
+    <div class="date">2026-12-31</div>
+    <h2><a href="https://github.com/cajigaslab/nSTAT-python/blob/main/RELEASE_NOTES.md#v080--2026-12-31">v0.8.0 — corrected state-space GLM</a>
+      <span class="tag flagship">release</span></h2>
+    <p>Results change. Run your fits again if you used <code>ssglm</code>,
+    <code>ssglmFB</code>, <code>PPSS_EM</code> or <code>PPSS_EMFB</code>, or
+    the confidence bands of these fits.</p>
+    <p>EM now runs until it has converged, and it also estimates the state
+    before trial 1. Before, changes across trials came out too small, and the
+    first trials were pulled towards the mean of all trials. The confidence
+    bands were too wide in the first trials and too narrow in the last ones,
+    and the standard errors were wrong. All of these are checked against the
+    exact likelihood now, and nSTAT v1.8.0 for MATLAB gives the same results
+    for the same spikes.</p>
+    <p>The paper examples also work with a read-only copy of the example data,
+    such as one that a lab shares (<code>NSTAT_DATA_DIR</code>).</p>
+  </div>
+
+  <div class="entry">
     <div class="date">2026-12-27</div>
     <h2><a href="https://github.com/cajigaslab/nSTAT-python/blob/main/RELEASE_NOTES.md#v070--2026-12-27">v0.7.0 — corrected point-process decoding</a>
       <span class="tag flagship">release</span></h2>
