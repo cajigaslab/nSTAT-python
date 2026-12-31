@@ -584,6 +584,8 @@ entries:
   # v13 iter 60: recipe wrapped in seeded_global_rng(42) — Python output is
   # now deterministic. atol tightened 1e+0 → 0.1 (10× win) reflecting the
   # actual ~0.035 max_abs envelope under MatlabRNG seeding.
+  # The states are compared at the step MATLAB returned, which is its start
+  # value: see ssglm-em-stopping-rule in matlab_defects.yml.
   - name: v9_PPSS_EM
     recipe: v9_ppss_em
     fixture: tests/parity/fixtures/matlab_gold/v9_PPSS_EM.mat

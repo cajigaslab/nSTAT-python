@@ -2394,6 +2394,40 @@ entries:
     `cajigaslab/nSTAT@fc269b2` in MATLAB R2026b. Test: `tests/test_point_process_decoders_matlab_gold.py`'
   discovered: comparison with the MATLAB source / 2026-12-27
   upstream_status: n/a
+- id: ssglm-em-stopping-rule
+  title: PPSS_EM stops when the expected complete-data log-likelihood falls
+  defect_class: Bug
+  matlab_location: '`+nstat/+decoding/SSGLM.m` `PPSS_EM` and `PPSS_EMFB` in `cajigaslab/nSTAT@1ddc5a6`'
+  matlab_behavior: '`PPSS_EM` ends when `logll` falls and returns the step with the highest
+    `logll`. `logll` is the expected complete-data
+
+    log-likelihood (Eq. A2 of Czanner et al. 2008). It falls at once when `Q` has to grow
+    from its start value, so EM returns the start
+
+    value after two or three steps. The gold fixture shows this: `Qhat` equals `Q0`, `gammahat`
+    equals `gamma0`, `nIter` is 2.
+
+    `PPSS_EMFB` also returns the states of its last pass with the `Qhat` of its best pass,
+    and both take `log(det(Q))` of a
+
+    product that underflows for many basis functions.
+
+    '
+  correct_behavior: 'The log-likelihood of the observed spikes is the expected complete-data
+    log-likelihood minus the expected log posterior of
+
+    the states (Czanner et al. 2008, J Neurophysiol 99:2672-2693, Eqs. A6-A7). Python uses
+    it to choose the step to return and ends the
+
+    loop when the parameters settle. Checked against exact integration in `tests/test_ssglm_em_convergence.py`.
+
+    '
+  python_implementation:
+  - '`nstat/decoding_algorithms.py` `PPSS_EM`, `PPSS_EMFB`, `PPSS_EStep`, `_ssglm_observed_logll`'
+  fixture_impact: '`v9_PPSS_EM.mat` unchanged; the drift recipe compares the states at the
+    step that MATLAB returned'
+  discovered: '2026-12-30'
+  upstream_status: not-fixed-upstream
 checklist: "## Reviewer checklist for parity-affecting PRs\n\n- [ ] Every modified\
   \ gold fixture has a defects-ledger entry\n- [ ] Every \"MATLAB does X but I changed\
   \ Python to do Y\" claim has a citation\n- [ ] No silent fixture refresh (every\

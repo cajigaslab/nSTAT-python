@@ -1068,6 +1068,14 @@ def _recipe_v9_ppss_em(fixture, _args):
     HkAll = fixture["HkAll"]
     with seeded_global_rng(42):
         out = DecodingAlgorithms.PPSS_EM(A, Q0, x0, dN, fitType, delta, gamma0, wt, numBasis, HkAll)
+    # MATLAB stops after two steps and returns its start values (Qhat == Q0);
+    # Python goes on.  Compare the states at the step that MATLAB returned: see
+    # ssglm-em-stopping-rule in parity/matlab_defects.yml.
+    QhatAll, gammahatAll = _as_float_array(out[6]), _as_float_array(out[7])
+    step = int(np.argmin(np.abs(QhatAll - _vector(fixture, "Qhat")[:, None]).sum(axis=0)))
+    out = DecodingAlgorithms.PPSS_EStep(
+        A, QhatAll[:, step], x0, dN, HkAll, fitType, delta, gammahatAll[step], numBasis
+    )
     xKFinal = _as_float_array(out[0])
     return xKFinal, _as_float_array(fixture["xKFinal"])
 
