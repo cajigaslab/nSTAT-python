@@ -1442,7 +1442,8 @@ Schema for each entry:
 - **Python implementation:** `nstat/decoding_algorithms.py` `PPSS_EM`, `PPSS_EMFB`, `PPSS_EStep`, `_ssglm_observed_logll`
 - **Fixture impact:** `v9_PPSS_EM.mat` unchanged; the drift recipe compares the states at the step that MATLAB returned
 - **Discovered:** 2026-12-30
-- **Upstream status:** not-fixed-upstream
+- **Upstream status:** filed
+- **Upstream issue:** cajigaslab/nSTAT#150
 
 ---
 
@@ -1459,7 +1460,8 @@ Schema for each entry:
   - A history window that never holds a spike has its optimum at minus infinity. MATLAB takes 300 Newton steps and then limits the coefficient to -10; Python sets it to -10 at once.
 - **Fixture impact:** `v9_PPSS_MStep.mat` unchanged; its drift recipe compares `Qhat`, which has not changed
 - **Discovered:** 2026-12-31
-- **Upstream status:** not-fixed-upstream
+- **Upstream status:** filed
+- **Upstream issue:** cajigaslab/nSTAT#150
 
 ---
 
@@ -1475,7 +1477,8 @@ Schema for each entry:
   - Checked against nSTAT with the same correction in MATLAB R2026a: `ssglm` on four sets of simulated spikes (20 trials of 1 s; 5, 10 and 25 pulses; three history windows; Poisson and binomial). Estimates, log-likelihood, AIC and BIC agree to 1e-4 for the Poisson fits. For the binomial fit, whose start values come from another solver, the estimates agree to 4e-5, the log-likelihood to 1e-4 and AIC to 3e-3.
 - **Fixture impact:** `v9_PPSS_EM.mat` unchanged; the drift recipe compares the states at the step that MATLAB returned, for which the state before trial 1 is still the start value
 - **Discovered:** 2026-12-31
-- **Upstream status:** not-fixed-upstream
+- **Upstream status:** filed
+- **Upstream issue:** cajigaslab/nSTAT#150
 
 ---
 

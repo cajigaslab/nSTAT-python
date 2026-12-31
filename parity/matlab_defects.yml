@@ -2427,7 +2427,8 @@ entries:
   fixture_impact: '`v9_PPSS_EM.mat` unchanged; the drift recipe compares the states at the
     step that MATLAB returned'
   discovered: '2026-12-30'
-  upstream_status: not-fixed-upstream
+  upstream_issue: cajigaslab/nSTAT#150
+  upstream_status: filed
 - id: ssglm-information-and-history-step
   title: Standard errors of the state-space GLM, and the history step of binomial fits
   defect_class: Bug
@@ -2455,7 +2456,8 @@ entries:
     limits the coefficient to -10; Python sets it to -10 at once.'
   fixture_impact: '`v9_PPSS_MStep.mat` unchanged; its drift recipe compares `Qhat`, which has not changed'
   discovered: '2026-12-31'
-  upstream_status: not-fixed-upstream
+  upstream_issue: cajigaslab/nSTAT#150
+  upstream_status: filed
 - id: ssglm-state-before-trial-1
   title: EM of the state-space GLM does not estimate the state before trial 1
   defect_class: Bug
@@ -2478,7 +2480,8 @@ entries:
   fixture_impact: '`v9_PPSS_EM.mat` unchanged; the drift recipe compares the states at the step that MATLAB returned, for
     which the state before trial 1 is still the start value'
   discovered: '2026-12-31'
-  upstream_status: not-fixed-upstream
+  upstream_issue: cajigaslab/nSTAT#150
+  upstream_status: filed
 checklist: "## Reviewer checklist for parity-affecting PRs\n\n- [ ] Every modified\
   \ gold fixture has a defects-ledger entry\n- [ ] Every \"MATLAB does X but I changed\
   \ Python to do Y\" claim has a citation\n- [ ] No silent fixture refresh (every\
