@@ -62,6 +62,30 @@ def _rising_trials(n_trials=16, low=10.0, high=40.0, bins=600, seed=1):
     return nstColl(trains)
 
 
+@pytest.mark.parametrize(
+    "width, duration, pulses, moved",
+    [
+        (0.2, 1.0, 5, {}),
+        (0.05, 1.0, 20, {2: 51, 3: 49, 5: 51, 6: 49}),
+        (0.1, 1.0, 10, {2: 101, 3: 99}),
+        (0.05, 2.0, 40, {2: 51, 3: 49, 5: 51, 6: 49, 11: 51, 12: 49, 16: 51, 17: 49}),
+        (0.026, 0.052, 2, {}),
+    ],
+)
+def test_pulses_hold_the_samples_of_matlab(width, duration, pulses, moved):
+    """Samples per pulse, printed by ``nstColl.generateUnitImpulseBasis`` in MATLAB R2026a.
+
+    A sample on the edge between two pulses can go to either one, because of rounding.
+    """
+    basis = SpikeTrainCollection.generateUnitImpulseBasis(width, 0.0, duration, 1000.0).data
+    expected = np.full(pulses, round(width * 1000))
+    expected[-1] += 1
+    for pulse, samples in moved.items():
+        expected[pulse] = samples
+    assert np.array_equal(basis.sum(axis=0), expected)
+    assert basis.shape[0] == round(duration * 1000) + 1
+
+
 def test_start_values_come_from_all_trials():
     coll, nb = _rising_trials(), 6
     dN, _, x0, gamma0, _ = coll._ssglm_start(nb, None, 2, "poisson", np.random.default_rng(0))

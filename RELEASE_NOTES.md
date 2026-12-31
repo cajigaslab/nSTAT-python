@@ -47,8 +47,9 @@
   wrong powers of the variance between trials and the same wrong second
   derivative for binomial fits: in simulated data the standard errors of `Q`
   were 3 to 30 times too small, and those of binomial history coefficients about
-  20 times. They now agree with the curvature of the log-likelihood. A variance
-  whose likelihood is highest at zero has no such standard error: it is NaN now.
+  20 times. They now agree with the curvature of the log-likelihood. The standard
+  error is NaN where the log-likelihood does not curve down, because it is highest
+  at a variance of zero or because the spikes do not determine the variance.
   Before, the root of the absolute value of a negative number was reported.
 - `dev`, `AIC`, `BIC` and `logLL` in the `FitResult` come from the rates at the
   estimated states, as for every other GLM, so a state-space GLM can be compared
@@ -66,6 +67,12 @@
 - `PPSS_EM` and `PPSS_EMFB` return the log-likelihood of the observed spikes as
   `logll`. `PPSS_EM` returns the whole parameter history; it kept the last ten
   steps before, out of order.
+- The pulses of `generateUnitImpulseBasis` hold the same samples as in MATLAB. A
+  sample on the edge between two pulses could fall into the pulse before, because
+  `3 * 0.2` is slightly above 0.6 in floating point. This moves estimates of
+  `psthGLM` and of the state-space GLM a little. From the same simulated spikes,
+  `ssglm` now gives the estimates, log-likelihood, AIC and BIC of nSTAT with the
+  same corrections in MATLAB R2026a, to 1e-4 for Poisson fits.
 - Paper Example 3 reports the right learning trial. It gave the trial before the
   first one whose rate differs from trial 1, because it counted trials from 0.
   With the corrected bands the figure shows trial 7; it showed 13. The number

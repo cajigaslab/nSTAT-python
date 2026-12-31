@@ -3114,7 +3114,6 @@ class DecodingAlgorithms:
         gammahatAll : parameter history
         nIter : total EM iterations
         """
-        K, N = dN.shape
         fitType = str(fitType or "poisson").lower()
 
         Q0_vec = np.asarray(Q0, dtype=float).reshape(-1)
@@ -3326,8 +3325,9 @@ class DecodingAlgorithms:
             if best is None or ll > bestLL:
                 best, bestLL = (cnt, xK_cur, WK_cur, Wku_cur), ll
 
-            # M-step for the state before trial 1: the one from which trial 1 needs no
-            # step.  The sum of squared steps, from which Q follows, changes with it.
+            # M-step for the state before trial 1 (Eq. A5): the one from which trial 1
+            # needs no step.  The sum of squared steps, from which Q follows, changes
+            # with it.
             x0_new = np.linalg.pinv(A_mat) @ xK_cur[:, 0]
             first_old, first_new = (xK_cur[:, 0] - A_mat @ x for x in (x0_cur, x0_new))
             SumXkTerms = SumXkTerms - np.outer(first_old, first_old) + np.outer(first_new, first_new)
@@ -3700,8 +3700,9 @@ class DecodingAlgorithms:
                 [basisMat, np.zeros((N - basisMat.shape[0], basisMat.shape[1]))]
             )
 
-        # Standard errors from information matrix.  NaN where the information is not
-        # positive: a variance whose likelihood is highest at zero has no such error.
+        # Standard errors from information matrix.  NaN where the variance of the
+        # estimate is not positive: the log-likelihood does not curve down there,
+        # because it is highest at Q = 0 or because the spikes do not determine Q.
         try:
             variance = np.diag(np.linalg.inv(informationMatrix))
         except np.linalg.LinAlgError:

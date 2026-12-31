@@ -2440,8 +2440,8 @@ entries:
     wrong powers that grows as `1/p`. The Newton steps of `PPSS_MStep` are far too small, so EM leaves the coefficients at
     their start value, and the standard errors are about 20 times too small. `PPSS_MStep` also evaluates the binomial rate at
     the coefficients of the previous EM step. Poisson fits have the right history step. `prepareEMResults` takes the root of
-    the absolute value of each variance, so a negative one, where the likelihood is highest at `Q = 0`, looks like a
-    standard error.
+    the absolute value of each variance, so a negative one looks like a standard error. It is negative where the
+    log-likelihood does not curve down: where it is highest at `Q = 0`, or where the spikes do not determine `Q`.
   correct_behavior: >-
     The derivatives of the expected log-likelihood in `PPSS_EStep`, and Louis (1982), J R Stat Soc B 44:226-233, for the
     observed information. The covariance of the score of `Q` has a closed form, because the states are jointly Gaussian given
@@ -2465,12 +2465,16 @@ entries:
     of the first trials are pulled towards the mean of all trials. In a simulated neuron whose rate rises from 10 to 40
     spikes/s over 50 trials, trial 1 comes out at 23 spikes/s and the rate falls over the first ten trials.
   correct_behavior: >-
-    Czanner et al. (2008), J Neurophysiol 99:2672-2693, estimate the parameters "(gamma, theta_0, Sigma)". The M-step for the
-    state before trial 1 is the state from which trial 1 needs no step, `pinv(A) * x_(1|K)`; the sum of the squared steps, from
-    which `Q` follows, changes with it.
+    Czanner et al. (2008), J Neurophysiol 99:2672-2693, estimate the parameters "(gamma, theta_0, Sigma)". Their M-step for
+    the state before trial 1 is the smoothed state of trial 1 (Eq. A5); with a transition matrix it is `pinv(A) * x_(1|K)`.
+    The sum of the squared steps, from which `Q` follows, changes with it.
   python_implementation:
   - '`nstat/decoding_algorithms.py` `_ssglm_em`, called by `PPSS_EM` and `PPSS_EMFB`. `PPSS_EM` keeps its outputs.'
   - 'Checked against the exact likelihood in `tests/test_ssglm_em_convergence.py`.'
+  - 'Checked against nSTAT with the same correction in MATLAB R2026a: `ssglm` on four sets of simulated spikes (20 trials of
+    1 s; 5, 10 and 25 pulses; three history windows; Poisson and binomial). Estimates, log-likelihood, AIC and BIC agree to 1e-4
+    for the Poisson fits. For the binomial fit, whose start values come from another solver, the estimates agree to 4e-5, the
+    log-likelihood to 1e-4 and AIC to 3e-3.'
   fixture_impact: '`v9_PPSS_EM.mat` unchanged; the drift recipe compares the states at the step that MATLAB returned, for
     which the state before trial 1 is still the start value'
   discovered: '2026-12-31'

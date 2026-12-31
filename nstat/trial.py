@@ -25,7 +25,7 @@ from typing import Any
 import matplotlib.pyplot as plt
 import numpy as np
 
-from .core import Covariate, SignalObj, nspikeTrain
+from .core import Covariate, SignalObj, _matlab_colon, nspikeTrain
 from .events import Events
 
 
@@ -1597,8 +1597,11 @@ class SpikeTrainCollection:
         WK : (R, R, K) estimated state covariances
         Qhat : (R,) estimated state noise variance
         gammahat : (J,) estimated history coefficients
-        logll : float, log-likelihood
-        fitResults : FitResult
+        logll : float, log-likelihood of the spikes, up to a constant
+        fitResults : FitResult with standard errors, AIC and BIC.  The standard
+            error of a variance is NaN where the spikes do not determine it.  As
+            for every GLM of the toolbox, AIC and BIC of a Poisson fit come from
+            the deviance: do not compare them with those of a binomial fit.
         """
         from .decoding_algorithms import DecodingAlgorithms
 
@@ -2152,14 +2155,16 @@ class SpikeTrainCollection:
         Each column is a rectangular pulse spanning one *basisWidth*
         interval, used as the design matrix for GLM-PSTH estimation.
         """
-        windowTimes = np.arange(float(minTime), float(maxTime), float(basisWidth))
+        # Edges and samples as in MATLAB.  With np.arange, 3 * 0.2 is above 0.6,
+        # and the sample at 0.6 s would belong to the pulse before.
+        windowTimes = _matlab_colon(minTime, basisWidth, maxTime)
         if windowTimes.size == 0 or not np.isclose(windowTimes[-1], maxTime):
             windowTimes = np.append(windowTimes, float(maxTime))
         else:
             windowTimes[-1] = float(maxTime)
         if windowTimes.size < 2:
             windowTimes = np.array([float(minTime), float(maxTime)], dtype=float)
-        timeVec = np.arange(float(minTime), float(maxTime) + (1.0 / float(sampleRate)), 1.0 / float(sampleRate))
+        timeVec = _matlab_colon(minTime, 1.0 / float(sampleRate), maxTime)
         dataMat = np.zeros((timeVec.size, windowTimes.size - 1), dtype=float)
         dataLabels: list[str] = []
         for i in range(windowTimes.size - 1):
