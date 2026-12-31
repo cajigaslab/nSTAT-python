@@ -2,7 +2,7 @@
 
 > **Audience:** AI coding assistants (Claude, GPT, Cursor, Copilot, etc.) and
 > autonomous agents that need to use the `nstat-python` toolbox correctly.
-> Updated: 2026-12-27. Package version: 0.7.0.
+> Updated: 2026-12-31. Package version: 0.8.0.
 >
 > The MATLAB reference toolbox lives in a *separate* repository
 > (https://github.com/cajigaslab/nSTAT) and is deliberately kept independent
@@ -514,7 +514,7 @@ Documented in [AUDIT_REPORT.md](AUDIT_REPORT.md) §4. The substantive ones:
 |---|---|
 | `Analysis` | `GLMFit` fits the poisson `'GLM'` by Newton-Raphson with no ridge by default (`l2=0.0`; the standalone `nstat.glm.fit_poisson_glm` defaults to `l2=1e-6`), where MATLAB's `glmfit` uses IRLS: the same MLE, agreeing to solver tolerance, not bit for bit. A rank-deficient design is handled as `glmfit` does (dependent columns get coefficient 0, SE 0). The binomial `'BNLRCG'` fit runs to the MLE, where MATLAB's truncated conjugate-gradient `bnlrCG` stops short (about 1e-4 apart on the EM GLM M-step gold). |
 | `DecodingAlgorithms.kalman_fixedIntervalSmoother` | Python uses smoother-index extraction (approximation); MATLAB uses exact state augmentation. Differs at intermediate lags. |
-| `DecodingAlgorithms.ComputeStimulusCIs` | Python public path uses Gaussian approximation; MATLAB uses Monte Carlo. For Monte Carlo, call `_ComputeStimulusCIs_MC` explicitly. |
+| `DecodingAlgorithms.ComputeStimulusCIs` | With the 4-D covariance of the state-space GLM it draws the states (Monte Carlo), as MATLAB does. With the 3-D covariance of a smoother it uses the normal approximation; MATLAB has no such case. |
 | `DecodingAlgorithms.PPHybridFilter` | Evaluates the CIF objects directly, so nonlinear CIF models work, with or without a reach target (`yT`, `PiT`). Estimating the target (`estimateTarget=1`) is not supported and raises `NotImplementedError`. |
 | `SignalObj` arithmetic | Python does NOT auto-align time grids via `makeCompatible`; raises `ValueError` if grids differ. Users must `resample()` manually. |
 | `nspikeTrain` burst stats | Burst statistics go stale after `setMinTime`/`setMaxTime` in Python (cache invalidation gap). |

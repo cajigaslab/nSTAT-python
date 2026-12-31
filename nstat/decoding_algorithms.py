@@ -101,6 +101,43 @@ def _ssglm_observed_logll(expectedLogll, WK, Wku) -> float:
     return float(value) if np.isfinite(value) else -np.inf
 
 
+def _ssglm_history_terms(fitType: str, dN_k, Hk, eta, Wk) -> tuple[np.ndarray, np.ndarray]:
+    """Gradient and information of one SSGLM trial for the history coefficients.
+
+    ``eta`` is the expected log rate (``'binomial'``: log odds) per bin at the
+    current coefficients and ``Wk`` its variance.  The two results are the first
+    and the negative second derivative of the expected log-likelihood in
+    ``PPSS_EStep``, which is taken to second order in ``eta``.  With ``Wk = 0``
+    they belong to known states.
+    """
+    eta = np.clip(eta, -30.0, 30.0)
+    if fitType == "poisson":
+        rate = np.exp(eta) * (1.0 + Wk / 2.0)
+        slope, weight = dN_k - rate, rate
+    elif fitType == "binomial":
+        p = 1.0 / (1.0 + np.exp(-eta))
+        v = p * (1.0 - p)
+        mean_v = v * (1.0 + Wk / 2.0 * (1.0 - 6.0 * v))
+        slope = dN_k * (1.0 - p - Wk / 2.0 * v * (1.0 - 2.0 * p)) - mean_v
+        weight = dN_k * mean_v + v * (1.0 - 2.0 * p) * (1.0 + Wk / 2.0 * (1.0 - 12.0 * v))
+    else:
+        raise ValueError(f"Unsupported fitType: {fitType}")
+    return Hk.T @ slope, (Hk * weight[:, None]).T @ Hk
+
+
+def _ssglm_squared_step_cov(A, x0, xK, Wku) -> np.ndarray:
+    """Covariance (R, R), given the spikes, of the sums of squared steps of the SSGLM states.
+
+    The steps ``x_k - A x_{k-1}`` are jointly Gaussian given the spikes, with the
+    smoothed covariance ``Wku`` (R, R, K, K), so the result is exact.
+    """
+    W = np.array(Wku, dtype=float).transpose(2, 0, 3, 1)  # a copy: (trial, state, trial, state)
+    W[1:] = W[1:] - np.einsum("ij,kjus->kius", A, W[:-1])
+    W[:, :, 1:] = W[:, :, 1:] - np.einsum("sj,kiuj->kius", A, W[:, :, :-1])
+    steps = (xK - A @ np.column_stack([x0, xK[:, :-1]])).T
+    return np.einsum("kius->is", 2.0 * W**2 + 4.0 * steps[:, :, None, None] * W * steps[None, None])
+
+
 def _as_observation_matrix(dN) -> np.ndarray:
     obs = np.asarray(dN, dtype=float)
     if obs.ndim == 1:
@@ -700,6 +737,14 @@ def _mc_state_draws(m, W, M, normal, *, non_pd="eig_floor"):
             raise ValueError(f"unknown non_pd fallback {non_pd!r}")
     z = np.asarray(normal(m.size, int(M)), dtype=float).reshape(m.size, int(M))
     return m[:, None] + L @ z
+
+
+def _ssglm_path_draws(m, W, M):
+    """``M`` draws (K, M) of one SSGLM state over the K trials.
+
+    Each draw takes K numbers from ``np.random`` in turn, as MATLAB does.
+    """
+    return _mc_state_draws(m, W, M, lambda dx, n: np.random.randn(n, dx).T)
 
 
 def _lambda_delta_from_state(
@@ -3045,7 +3090,7 @@ class DecodingAlgorithms:
         ----------
         A : (R, R) state transition matrix (typically identity for random walk)
         Q0 : (R,) initial state noise variance
-        x0 : (R,) initial state coefficients
+        x0 : (R,) start value of the state before trial 1
         dN : (K, N) binary spike observations (K trials, N time bins)
         fitType : 'poisson' or 'binomial'
         delta : time bin width in seconds
@@ -3069,7 +3114,6 @@ class DecodingAlgorithms:
         gammahatAll : parameter history
         nIter : total EM iterations
         """
-        K, N = dN.shape
         fitType = str(fitType or "poisson").lower()
 
         Q0_vec = np.asarray(Q0, dtype=float).reshape(-1)
@@ -3101,17 +3145,17 @@ class DecodingAlgorithms:
         WK = None
         Wku = None
 
-        best = None  # (xK, WK, Wku, Q, gamma, logll) of the best pass
+        best = None  # (xK, WK, Wku, Q, gamma, x0, logll) of the best pass
 
         while not stoppingCriteria and cnt < maxIter:
             # Forward EM
-            xK, WK, Wku, Qnew, gnew, ll, _, _, _, negLL = DecodingAlgorithms.PPSS_EM(
+            xK, WK, Wku, Qnew, gnew, ll, _, _, _, negLL, x0_pass = DecodingAlgorithms._ssglm_em(
                 A, Qhat_cur, xK0, dN, fitType, delta, gammahat_cur, windowTimes, numBasis, HkAll
             )
 
             if not negLL:
                 # Backward EM (reversed trial order)
-                xKR, _, _, QnewR, gnewR, _, _, _, _, negLLR = DecodingAlgorithms.PPSS_EM(
+                xKR, _, _, QnewR, gnewR, _, _, _, _, negLLR, _ = DecodingAlgorithms._ssglm_em(
                     A, Qnew, xK[:, -1], np.flipud(dN), fitType, delta, gnew, windowTimes, numBasis, HkAllR
                 )
 
@@ -3119,7 +3163,7 @@ class DecodingAlgorithms:
                     # Forward EM again with backward-updated parameters
                     # Matlab: PPSS_EM(A, QhatR(:,cnt+1), xKR(:,end), dN, ...)
                     # Use backward EM's final state as initial state for forward pass
-                    xK2, WK2, Wku2, Qnew2, gnew2, ll2, _, _, _, negLL2 = DecodingAlgorithms.PPSS_EM(
+                    xK2, WK2, Wku2, Qnew2, gnew2, ll2, _, _, _, negLL2, x02 = DecodingAlgorithms._ssglm_em(
                         A, QnewR, xKR[:, -1], dN, fitType, delta, gnewR,
                         windowTimes, numBasis, HkAll
                     )
@@ -3131,6 +3175,7 @@ class DecodingAlgorithms:
                         Qnew = Qnew2
                         gnew = gnew2
                         ll = ll2
+                        x0_pass = x02
 
             Qhat_cur = Qnew
             gammahat_cur = gnew
@@ -3138,7 +3183,7 @@ class DecodingAlgorithms:
             gammahat_history.append(gnew.copy())
             logll_list.append(ll)
             if best is None or ll > best[-1]:
-                best = (xK, WK, Wku, Qnew, gnew, ll)
+                best = (xK, WK, Wku, Qnew, gnew, x0_pass, ll)
 
             xK0 = xK[:, 0]
 
@@ -3176,48 +3221,45 @@ class DecodingAlgorithms:
             cnt += 1
 
         # States, variances and likelihood all come from the best pass
-        xKFinal, WKFinal, WkuFinal, Qhat, gammahat, logll = best
+        xKFinal, WKFinal, WkuFinal, Qhat, gammahat, x0Final, logll = best
 
         QhatAll = np.column_stack(Qhat_history) if Qhat_history else Q0_vec.reshape(-1, 1)
         gammahatAll = np.vstack(gammahat_history) if gammahat_history and gammahat_history[0].size > 0 else np.array([[]])
 
-        R = numBasis
-        x0Final = xKFinal[:, 0]
-        SumXkTermsFinal = np.diag(Qhat) * K
-        McInfo = 100
-        McCI = 3000
-
-        # FitResult keeps the expected log-likelihood of the spikes given the
-        # states, because its AIC counts the states of every trial as
-        # parameters.  Removing the state terms from logll (Eq. A6) leaves it.
-        logllobs = logll - 0.5 * _ssglm_posterior_logdet(WKFinal, WkuFinal) + K / 2.0 * float(
-            np.sum(np.log(np.maximum(Qhat, np.finfo(float).eps)))
-        )
-
         nIter = cnt
 
-        # Information matrix and result packaging
-        InfoMat = DecodingAlgorithms.estimateInfoMat(
-            fitType, dN, HkAll, A, x0Final, xKFinal, WKFinal, WkuFinal,
-            Qhat, gammahat, windowTimes, SumXkTermsFinal, delta, McInfo
+        fitResults = DecodingAlgorithms._ssglm_fit_result(
+            fitType, neuronName, dN, HkAll, A, x0Final, xKFinal, WKFinal, WkuFinal,
+            Qhat, gammahat, windowTimes, delta
         )
-        fitResults = DecodingAlgorithms.prepareEMResults(
-            fitType, neuronName, dN, HkAll, xKFinal, WKFinal,
-            Qhat, gammahat, windowTimes, delta, InfoMat, logllobs
-        )
-
         stimCIs, stimulus = DecodingAlgorithms._ComputeStimulusCIs_MC(
-            fitType, xKFinal, WkuFinal, delta, McCI
+            fitType, xKFinal, WkuFinal, delta, 3000
         )
 
         return (xKFinal, WKFinal, WkuFinal, Qhat, gammahat, fitResults,
                 stimulus, stimCIs, logll, QhatAll, gammahatAll, nIter)
 
     @staticmethod
+    def _ssglm_fit_result(fitType, neuronName, dN, HkAll, A, x0, xK, WK, Wku, Q, gamma, windowTimes, delta):
+        """``FitResult`` of ``PPSS_EMFB`` and ``SpikeTrainCollection.ssglm``.
+
+        ``x0`` is the start state with which ``xK``, ``WK`` and ``Wku`` were found.
+        """
+        sumXkTerms = DecodingAlgorithms.PPSS_EStep(A, Q, x0, dN, HkAll, fitType, delta, gamma, xK.shape[0])[4]
+        infoMat = DecodingAlgorithms.estimateInfoMat(
+            fitType, dN, HkAll, A, x0, xK, WK, Wku, Q, gamma, windowTimes, sumXkTerms, delta, 100
+        )
+        return DecodingAlgorithms.prepareEMResults(
+            fitType, neuronName, dN, HkAll, xK, WK, Q, gamma, windowTimes, delta, infoMat
+        )
+
+    @staticmethod
     def PPSS_EM(A, Q0, x0, dN, fitType, delta, gamma0, windowTimes, numBasis, HkAll):
         """Inner EM loop for state-space GLM.
 
-        The loop ends when the parameters settle, when the log-likelihood
+        EM estimates the variances between trials, the history coefficients and
+        the state before trial 1 (Czanner et al. 2008: Sigma, gamma, theta_0).
+        The loop ends when they settle, when the log-likelihood
         changes by less than ``llTol``, or after ``_EM_MAX_ITER`` steps.  It
         returns the step with the highest log-likelihood of the observed spikes
         (Czanner et al. 2008, Eqs. A6-A7).  The E-step is approximate, so that
@@ -3227,7 +3269,7 @@ class DecodingAlgorithms:
         ----------
         A : (R, R) state transition
         Q0 : (R,) initial state noise variance
-        x0 : (R,) initial state
+        x0 : (R,) start value of the state before trial 1
         dN : (K, N) observations
         fitType : 'poisson' or 'binomial'
         delta : time bin width
@@ -3244,6 +3286,13 @@ class DecodingAlgorithms:
         nIter : number of EM steps; ``_EM_MAX_ITER`` means the limit was reached
         negLL : True if the log-likelihood fell after the returned step
         """
+        return DecodingAlgorithms._ssglm_em(
+            A, Q0, x0, dN, fitType, delta, gamma0, windowTimes, numBasis, HkAll
+        )[:10]
+
+    @staticmethod
+    def _ssglm_em(A, Q0, x0, dN, fitType, delta, gamma0, windowTimes, numBasis, HkAll):
+        """The outputs of ``PPSS_EM``, then the state before trial 1 of the returned step."""
         if numBasis is None:
             numBasis = 20
         if delta is None or delta == 0:
@@ -3256,23 +3305,33 @@ class DecodingAlgorithms:
 
         gamma0_vec = np.asarray(gamma0, dtype=float).reshape(-1) if gamma0 is not None else np.array([], dtype=float)
 
-        x0hat = np.asarray(x0, dtype=float).reshape(-1)
+        A_mat = np.asarray(A, dtype=float)
+        if A_mat.ndim < 2:
+            A_mat = np.eye(numBasis, dtype=float) * A_mat
         QhatAll = [Q0_vec]
         gammahatAll = [gamma0_vec]
+        x0All = [np.asarray(x0, dtype=float).reshape(-1)]
         best = None  # (index, xK, WK, Wku) of the step with the highest likelihood
         bestLL = -np.inf
         lastLL = -np.inf
         cnt = 0
 
         while cnt < _EM_MAX_ITER:
-            Q_cur, gamma_cur = QhatAll[cnt], gammahatAll[cnt]
+            Q_cur, gamma_cur, x0_cur = QhatAll[cnt], gammahatAll[cnt], x0All[cnt]
             xK_cur, WK_cur, Wku_cur, expectedLL, SumXkTerms, _ = DecodingAlgorithms.PPSS_EStep(
-                A, Q_cur, x0hat, dN, HkAll, fitType, delta, gamma_cur, numBasis
+                A_mat, Q_cur, x0_cur, dN, HkAll, fitType, delta, gamma_cur, numBasis
             )
             ll = _ssglm_observed_logll(expectedLL, WK_cur, Wku_cur)
             if best is None or ll > bestLL:
                 best, bestLL = (cnt, xK_cur, WK_cur, Wku_cur), ll
 
+            # M-step for the state before trial 1 (Eq. A5): the one from which trial 1
+            # needs no step.  The sum of squared steps, from which Q follows, changes
+            # with it.
+            x0_new = np.linalg.pinv(A_mat) @ xK_cur[:, 0]
+            first_old, first_new = (xK_cur[:, 0] - A_mat @ x for x in (x0_cur, x0_new))
+            SumXkTerms = SumXkTerms - np.outer(first_old, first_old) + np.outer(first_new, first_new)
+            x0All.append(x0_new)
             Q_new, gamma_new = DecodingAlgorithms.PPSS_MStep(
                 dN, HkAll, fitType, xK_cur, WK_cur, gamma_cur, delta, SumXkTerms, windowTimes
             )
@@ -3281,8 +3340,8 @@ class DecodingAlgorithms:
             cnt += 1
 
             sd_new, sd_cur = (np.sqrt(np.maximum(q, 1e-30)) for q in (QhatAll[-1], Q_cur))
-            change = np.concatenate([np.abs(sd_new - sd_cur), np.abs(gammahatAll[-1] - gamma_cur)])
-            size = np.concatenate([sd_cur, np.maximum(np.abs(gamma_cur), 1e-30)])
+            change = np.abs(np.concatenate([sd_new - sd_cur, gammahatAll[-1] - gamma_cur, x0_new - x0_cur]))
+            size = np.maximum(np.abs(np.concatenate([sd_cur, gamma_cur, x0_cur])), 1e-30)
             settled = change.max() < _EM_TOL_ABS and (change / size).max() < _EM_TOL_REL
             if settled or abs(ll - lastLL) < _EM_LL_TOL:
                 break
@@ -3294,7 +3353,8 @@ class DecodingAlgorithms:
         negLL = index < cnt - 1  # the likelihood fell after the returned step
         QhatAll, gammahatAll = np.column_stack(QhatAll), np.vstack(gammahatAll)
 
-        return xKFinal, WKFinal, WkuFinal, QhatFinal, gammahatFinal, logllFinal, QhatAll, gammahatAll, nIter, negLL
+        return (xKFinal, WKFinal, WkuFinal, QhatFinal, gammahatFinal, logllFinal, QhatAll, gammahatAll, nIter,
+                negLL, x0All[index])
 
     @staticmethod
     def PPSS_EStep(A, Q, x0, dN, HkAll, fitType, delta, gamma, numBasis):
@@ -3434,7 +3494,7 @@ class DecodingAlgorithms:
         for u in range(K - 1, 0, -1):
             for k in range(u - 1, -1, -1):
                 Wku[:, :, k, u] = Dk[:, :, k] @ Wku[:, :, k + 1, u]
-                Wku[:, :, u, k] = Wku[:, :, k, u]
+                Wku[:, :, u, k] = Wku[:, :, k, u].T
 
         # Sufficient statistics for M-step
         Sxkxkp1 = np.zeros((R, R), dtype=float)
@@ -3533,65 +3593,35 @@ class DecodingAlgorithms:
         J = gamma_new.size
 
         # Newton-Raphson for gamma (history coefficients)
-        if windowTimes is not None and len(windowTimes) > 0 and J > 0 and np.any(gamma_new != 0):
-            converged = False
-            max_iter = 300
-            for iteration in range(max_iter):
+        if windowTimes is not None and len(windowTimes) > 0 and J > 0:
+            # A window that never holds a spike (refractory period) has its optimum
+            # at -inf. Its coefficient gets the value of the clamp below at once.
+            free = np.sum([Hk.T @ row for Hk, row in zip(HkAll, dN, strict=True)], axis=0) > 0
+            free |= np.sum([Hk.sum(axis=0) for Hk in HkAll], axis=0) == 0
+            gamma_new[~free] = -1e1
+            for _ in range(300):
                 gradQ = np.zeros(J, dtype=float)
-                jacQ = np.zeros((J, J), dtype=float)
-
+                infoQ = np.zeros((J, J), dtype=float)
                 for k in range(K):
-                    Hk = HkAll[k]
-                    if Hk.shape[1] == 0:
-                        continue
-                    Wk = basisMat @ np.diag(W_K[:, :, k])
-                    stimK = basisMat @ x_K[:, k]
+                    eta = basisMat @ x_K[:, k] + HkAll[k] @ gamma_new
+                    grad_k, info_k = _ssglm_history_terms(
+                        fitType, dN[k, :], HkAll[k], eta, basisMat @ np.diag(W_K[:, :, k])
+                    )
+                    gradQ += grad_k
+                    infoQ += info_k
 
-                    if fitType == "poisson":
-                        hist_term = np.clip(gamma_new @ Hk.T, -30, 30)
-                        histEffect = np.exp(hist_term)
-                        stimK_clipped = np.clip(stimK, -30, 30)
-                        stimEffect = np.exp(stimK_clipped) + np.exp(stimK_clipped) / 2.0 * Wk
-                        lambdaDelta = stimEffect * histEffect
-
-                        gradQ += Hk.T @ dN[k, :] - Hk.T @ lambdaDelta
-                        jacQ -= (Hk * lambdaDelta[:, None]).T @ Hk
-
-                    elif fitType == "binomial":
-                        linpred = np.clip(stimK + Hk @ gamma_new, -30, 30)
-                        lambdaDelta = 1.0 / (1.0 + np.exp(-linpred))
-                        histEffect = np.exp(np.clip(gamma_new @ Hk.T, -30, 30))
-                        stimEffect = np.exp(np.clip(stimK, -30, 30))
-                        C = stimEffect * histEffect
-                        M = np.where(C > 1e-30, 1.0 / C, 1e30)
-                        ExpLambdaDelta = lambdaDelta + Wk * (lambdaDelta * (1.0 - lambdaDelta) * (1.0 - 2.0 * lambdaDelta)) / 2.0
-                        ExpLDSquaredTimesInvExp = lambdaDelta ** 2 * M
-                        ExpLDCubedTimesInvExpSquared = (
-                            lambdaDelta ** 3 * M ** 2
-                            + Wk / 2.0 * (3.0 * M ** 4 * lambdaDelta ** 3
-                                           + 12.0 * lambdaDelta ** 3 * M ** 3
-                                           - 12.0 * M ** 4 * lambdaDelta ** 4)
-                        )
-
-                        gradQ += (Hk * (1.0 - ExpLambdaDelta)[:, None]).T @ dN[k, :] \
-                                 - (Hk * (ExpLDSquaredTimesInvExp / np.maximum(lambdaDelta, 1e-30))[:, None]).T @ lambdaDelta
-                        jacQ -= (Hk * (ExpLDSquaredTimesInvExp * dN[k, :])[:, None]).T @ Hk \
-                                + (Hk * ExpLDSquaredTimesInvExp[:, None]).T @ Hk \
-                                + (Hk * (2.0 * ExpLDCubedTimesInvExpSquared)[:, None]).T @ Hk
-
-                # Newton-Raphson update
+                step = np.zeros(J, dtype=float)
                 try:
-                    gamma_temp = gamma_new - np.linalg.pinv(jacQ) @ gradQ
+                    step[free] = np.linalg.pinv(infoQ[np.ix_(free, free)]) @ gradQ[free]
                 except np.linalg.LinAlgError:
-                    gamma_temp = gamma_new
-
-                if np.any(np.isnan(gamma_temp)):
-                    gamma_temp = gamma_new
-
-                mabsDiff = float(np.max(np.abs(gamma_temp - gamma_new)))
-                gamma_new = gamma_temp
-                if mabsDiff < 1e-2:
-                    converged = True
+                    break
+                largest = float(np.max(np.abs(step)))
+                if np.isnan(largest):
+                    break
+                # A full step from a far start value can jump to where a bin
+                # is certain to hold a spike; the gradient is zero there.
+                gamma_new = gamma_new + step / max(largest, 1.0)
+                if largest < 1e-2:
                     break
 
             # Clamp gamma — Matlab SSGLM.m:596-597. Symmetric clamp prevents
@@ -3606,8 +3636,8 @@ class DecodingAlgorithms:
     def _ComputeStimulusCIs_MC(fitType, xK, Wku, delta, Mc=3000, alphaVal=0.05):
         """Monte Carlo confidence intervals for SSGLM stimulus estimate.
 
-        Uses Cholesky decomposition of the cross-trial covariance to generate
-        draws of the state trajectory, then computes empirical CIs.
+        Draws the state over all trials from its smoothed covariance, then takes
+        the percentiles of the rates.
         """
         fitType = str(fitType).lower()
         numBasis, K = xK.shape
@@ -3615,29 +3645,14 @@ class DecodingAlgorithms:
         CIs = np.zeros((numBasis, K, 2), dtype=float)
 
         for r in range(numBasis):
-            WkuTemp = Wku[r, r, :, :]  # (K, K) cross-trial covariance for basis r
-            try:
-                chol_m = np.linalg.cholesky(WkuTemp + 1e-10 * np.eye(K))
-            except np.linalg.LinAlgError:
-                eigvals, eigvecs = np.linalg.eigh(WkuTemp)
-                eigvals = np.maximum(eigvals, 1e-10)
-                chol_m = eigvecs @ np.diag(np.sqrt(eigvals))
-
-            stimulusDraw = np.zeros((Mc, K), dtype=float)
-            for c in range(Mc):
-                z = np.random.randn(K)
-                xKDraw = xK[r, :] + chol_m.T @ z
-                if fitType == "poisson":
-                    stimulusDraw[c, :] = np.exp(np.clip(xKDraw, -30, 30)) / delta
-                elif fitType == "binomial":
-                    xKDraw_clip = np.clip(xKDraw, -30, 30)
-                    stimulusDraw[c, :] = (np.exp(xKDraw_clip) / (1.0 + np.exp(xKDraw_clip))) / delta
-                else:
-                    stimulusDraw[c, :] = xKDraw / delta
-
-            for k in range(K):
-                CIs[r, k, 0] = float(np.percentile(stimulusDraw[:, k], 100.0 * alphaVal / 2.0))
-                CIs[r, k, 1] = float(np.percentile(stimulusDraw[:, k], 100.0 * (1.0 - alphaVal / 2.0)))
+            xKDraw = _ssglm_path_draws(xK[r, :], Wku[r, r, :, :], Mc)  # (K, Mc)
+            if fitType == "poisson":
+                stimulusDraw = np.exp(np.clip(xKDraw, -30, 30)) / delta
+            elif fitType == "binomial":
+                stimulusDraw = 1.0 / (1.0 + np.exp(-np.clip(xKDraw, -30, 30))) / delta
+            else:
+                stimulusDraw = xKDraw / delta
+            CIs[r] = np.percentile(stimulusDraw, [50.0 * alphaVal, 100.0 - 50.0 * alphaVal], axis=1).T
 
         if fitType == "poisson":
             stimulus = np.exp(np.clip(xK, -30, 30)) / delta
@@ -3651,8 +3666,14 @@ class DecodingAlgorithms:
 
     @staticmethod
     def prepareEMResults(fitType, neuronNumber, dN, HkAll, xK, WK, Q, gamma,
-                         windowTimes, delta, informationMatrix, logll):
-        """Package SSGLM EM results into a FitResult object."""
+                         windowTimes, delta, informationMatrix, logll=None):
+        """Package SSGLM EM results into a FitResult object.
+
+        ``dev``, ``AIC``, ``BIC`` and ``logLL`` come from the rates at the
+        estimated states, as in ``Analysis.GLMFit``, so the fit can be compared
+        with a PSTH or another GLM.  AIC and BIC count the states of every trial
+        as parameters.  ``logll`` is not used; it stays for older callers.
+        """
         from .core import Covariate
         from .fit import FitResult
         from .history import History
@@ -3661,7 +3682,7 @@ class DecodingAlgorithms:
             SpikeTrainCollection,
             TrialConfig,
         )
-        from .analysis import Analysis
+        from .analysis import Analysis, _glm_deviance
 
         fitType = str(fitType).lower()
         numBasis, K = xK.shape
@@ -3679,11 +3700,14 @@ class DecodingAlgorithms:
                 [basisMat, np.zeros((N - basisMat.shape[0], basisMat.shape[1]))]
             )
 
-        # Standard errors from information matrix
+        # Standard errors from information matrix.  NaN where the variance of the
+        # estimate is not positive: the log-likelihood does not curve down there,
+        # because it is highest at Q = 0 or because the spikes do not determine Q.
         try:
-            SE = np.sqrt(np.abs(np.diag(np.linalg.inv(informationMatrix))))
+            variance = np.diag(np.linalg.inv(informationMatrix))
         except np.linalg.LinAlgError:
-            SE = np.zeros(informationMatrix.shape[0], dtype=float)
+            variance = np.full(informationMatrix.shape[0], np.nan)
+        SE = np.sqrt(np.where(variance > 0, variance, np.nan))
 
         # Build per-trial standard errors
         xKbeta = xK.T.reshape(-1)  # (K*R,)
@@ -3787,9 +3811,12 @@ class DecodingAlgorithms:
         )
 
         # Model selection criteria
-        AIC = 2.0 * len(allLabels) - 2.0 * logll
-        BIC = -2.0 * logll + len(allLabels) * np.log(max(len(lambdaData), 1))
-        dev = -2.0 * logll
+        y = dN.reshape(-1)
+        p = np.maximum(lambdaData * delta, np.finfo(float).eps)
+        logLL = float(np.sum(y * np.log(p) + (1.0 - y) * np.log(np.maximum(1.0 - p, np.finfo(float).eps))))
+        dev = _glm_deviance(y, p, fitType)
+        AIC = 2.0 * len(allLabels) + dev
+        BIC = len(allLabels) * np.log(y.size) + dev
 
         # Stats structure
         statsStruct = {
@@ -3814,7 +3841,7 @@ class DecodingAlgorithms:
 
         fitResults = FitResult(
             nCopy, [allLabels], numHist, histObj, ensHistObj,
-            lambda_cov, b, dev, stats, AIC, BIC, logll,
+            lambda_cov, b, dev, stats, AIC, BIC, logLL,
             configColl, XvalData, XvalTime, distrib
         )
 
@@ -3910,147 +3937,54 @@ class DecodingAlgorithms:
     @staticmethod
     def estimateInfoMat(fitType, dN, HkAll, A, x0, xK, WK, Wku, Q, gamma,
                         windowTimes, SumXkTerms, delta, Mc=500):
-        """Observed information matrix via Louis' identity with Monte Carlo.
+        """Observed information of ``Q`` and the history coefficients.
 
-        Computes I_obs = I_complete - I_missing where I_missing is estimated
-        by MC sampling from the smoothing distribution.
+        Louis (1982), J R Stat Soc B 44:226-233: the information of the complete
+        data minus the covariance of the complete-data score given the spikes.
+        For ``Q`` that covariance is exact, because the states are jointly
+        Gaussian given the spikes.  For the history coefficients it comes from
+        ``Mc`` draws of the states.  The two groups of parameters are treated as
+        independent.
         """
         fitType = str(fitType).lower()
         K, N = dN.shape
         gamma_vec = np.asarray(gamma, dtype=float).reshape(-1)
         J = gamma_vec.size if (windowTimes is not None and len(windowTimes) > 0) else 0
-
-        Q_vec = np.asarray(Q, dtype=float).reshape(-1)
+        Q_vec = np.maximum(np.asarray(Q, dtype=float).reshape(-1), np.finfo(float).eps)
         R = Q_vec.size
-        Q_mat = np.diag(Q_vec)
-        numBasis = R
-
-        # Build basis matrix
-        minTime = 0.0
-        maxTime = (N - 1) * delta
-        basisMat = DecodingAlgorithms._ssglm_build_basis(numBasis, minTime, maxTime, delta)
-        if basisMat.shape[0] != N:
-            basisMat = basisMat[:N, :] if basisMat.shape[0] > N else np.vstack(
-                [basisMat, np.zeros((N - basisMat.shape[0], basisMat.shape[1]))]
-            )
-
-        # Complete data information matrix
-        Ic = np.zeros((R + J, R + J), dtype=float)
-        Q_mat_safe = np.diag(np.maximum(Q_vec, np.finfo(float).eps))
-        Q2 = Q_mat_safe @ Q_mat_safe
-        Q3 = Q2 @ Q_mat_safe
-
-        Ic[:R, :R] = K / 2.0 * np.linalg.inv(Q2) + np.linalg.inv(Q3) @ SumXkTerms
-
-        # History portion of information matrix
-        jacQ = np.zeros((J, J), dtype=float) if J > 0 else np.zeros((0, 0))
-        if fitType == "poisson" and J > 0:
-            for k in range(K):
-                Hk = HkAll[k]
-                if Hk.shape[1] == 0:
-                    continue
-                Wk = basisMat @ np.diag(WK[:, :, k])
-                stimK = basisMat @ xK[:, k]
-                stimK_clip = np.clip(stimK, -30, 30)
-                hist_term = np.clip(gamma_vec @ Hk.T, -30, 30)
-                histEffect = np.exp(hist_term)
-                stimEffect = np.exp(stimK_clip) + np.exp(stimK_clip) / 2.0 * Wk
-                lambdaDelta = stimEffect * histEffect
-                jacQ -= (Hk * lambdaDelta[:, None]).T @ Hk
-        elif fitType == "binomial" and J > 0:
-            for k in range(K):
-                Hk = HkAll[k]
-                if Hk.shape[1] == 0:
-                    continue
-                Wk = basisMat @ np.diag(WK[:, :, k])
-                stimK = basisMat @ xK[:, k]
-                linpred = np.clip(stimK + Hk @ gamma_vec, -30, 30)
-                histEffect = np.exp(np.clip(gamma_vec @ Hk.T, -30, 30))
-                stimEffect = np.exp(np.clip(stimK, -30, 30))
-                C = stimEffect * histEffect
-                M = np.where(C > 1e-30, 1.0 / C, 1e30)
-                lambdaDelta = 1.0 / (1.0 + np.exp(-linpred))
-                ExpLDSquaredTimesInvExp = lambdaDelta ** 2 * M
-                ExpLDCubedTimesInvExpSquared = (
-                    lambdaDelta ** 3 * M ** 2
-                    + Wk / 2.0 * (3.0 * M ** 4 * lambdaDelta ** 3
-                                   + 12.0 * lambdaDelta ** 3 * M ** 3
-                                   - 12.0 * M ** 4 * lambdaDelta ** 4)
-                )
-                jacQ -= (Hk * (ExpLDSquaredTimesInvExp * dN[k, :])[:, None]).T @ Hk \
-                        + (Hk * ExpLDSquaredTimesInvExp[:, None]).T @ Hk \
-                        + (Hk * (2.0 * ExpLDCubedTimesInvExpSquared)[:, None]).T @ Hk
-
-        Ic[:R, :R] = K * np.linalg.inv(2.0 * Q2) + np.linalg.inv(Q3) @ SumXkTerms
-        if J > 0:
-            Ic[R:R + J, R:R + J] = -jacQ
-
-        # MC estimation of missing information
-        xKDraw = np.zeros((numBasis, K, Mc), dtype=float)
-        for r in range(numBasis):
-            WkuTemp = Wku[r, r, :, :]
-            try:
-                chol_m = np.linalg.cholesky(WkuTemp + 1e-10 * np.eye(K))
-            except np.linalg.LinAlgError:
-                eigvals, eigvecs = np.linalg.eigh(WkuTemp)
-                eigvals = np.maximum(eigvals, 1e-10)
-                chol_m = eigvecs @ np.diag(np.sqrt(eigvals))
-
-            for c in range(Mc):
-                z = np.random.randn(K)
-                xKDraw[r, :, c] = xK[r, :] + chol_m.T @ z
-
-        ImMC = np.zeros((R + J, R + J), dtype=float)
         A_mat = np.asarray(A, dtype=float)
         if A_mat.ndim < 2:
             A_mat = np.eye(R) * A_mat
         x0_vec = np.asarray(x0, dtype=float).reshape(-1)
-        Q_inv = np.linalg.inv(Q_mat_safe)
+        InfoMatrix = np.zeros((R + J, R + J), dtype=float)
 
+        # A variance q has the score -K/(2 q) + s/(2 q^2), where s is the sum of
+        # the squared steps of its state from trial to trial.
+        complete = np.diag(-K / (2.0 * Q_vec**2) + np.diag(SumXkTerms) / Q_vec**3)
+        missing = _ssglm_squared_step_cov(A_mat, x0_vec, xK, Wku) / (4.0 * np.outer(Q_vec, Q_vec) ** 2)
+        InfoMatrix[:R, :R] = complete - missing
+        if J == 0:
+            return InfoMatrix
+
+        basisMat = DecodingAlgorithms._ssglm_build_basis(R, 0.0, (N - 1) * delta, delta)
+        if basisMat.shape[0] != N:
+            basisMat = basisMat[:N, :] if basisMat.shape[0] > N else np.vstack(
+                [basisMat, np.zeros((N - basisMat.shape[0], basisMat.shape[1]))]
+            )
+        history = [Hk @ gamma_vec for Hk in HkAll]
+        complete = np.zeros((J, J), dtype=float)
+        for k in range(K):
+            complete += _ssglm_history_terms(
+                fitType, dN[k, :], HkAll[k], basisMat @ xK[:, k] + history[k], basisMat @ np.diag(WK[:, :, k])
+            )[1]
+
+        xKDraw = np.stack([_ssglm_path_draws(xK[r], Wku[r, r], Mc) for r in range(R)])  # (R, K, Mc)
+        score = np.zeros((J, Mc), dtype=float)
         for c in range(Mc):
-            gradQGammahat = np.zeros(J, dtype=float) if J > 0 else np.array([], dtype=float)
-            gradQQhat = np.zeros(R, dtype=float)
-
             for k in range(K):
-                Hk = HkAll[k]
-                stimK = basisMat @ xKDraw[:, k, c]
-
-                if fitType == "poisson":
-                    hist_term = np.clip(gamma_vec @ Hk.T, -30, 30) if J > 0 and Hk.shape[1] > 0 else np.zeros(N)
-                    histEffect = np.exp(hist_term)
-                    stimK_clip = np.clip(stimK, -30, 30)
-                    stimEffect = np.exp(stimK_clip)
-                    lambdaDelta = stimEffect * histEffect
-                    if J > 0 and Hk.shape[1] > 0:
-                        gradQGammahat += Hk.T @ dN[k, :] - Hk.T @ lambdaDelta
-                elif fitType == "binomial":
-                    Wk = basisMat @ np.diag(WK[:, :, k])
-                    linpred = np.clip(stimK + (Hk @ gamma_vec if J > 0 and Hk.shape[1] > 0 else 0.0), -30, 30)
-                    histEffect = np.exp(np.clip(gamma_vec @ Hk.T, -30, 30)) if J > 0 and Hk.shape[1] > 0 else np.ones(N)
-                    stimEffect = np.exp(np.clip(stimK, -30, 30))
-                    C = stimEffect * histEffect
-                    M = np.where(C > 1e-30, 1.0 / C, 1e30)
-                    lambdaDelta = 1.0 / (1.0 + np.exp(-linpred))
-                    ExpLambdaDelta = lambdaDelta + Wk * (lambdaDelta * (1.0 - lambdaDelta) * (1.0 - 2.0 * lambdaDelta)) / 2.0
-                    ExpLDSquaredTimesInvExp = lambdaDelta ** 2 * M
-                    if J > 0 and Hk.shape[1] > 0:
-                        gradQGammahat += (Hk * (1.0 - ExpLambdaDelta)[:, None]).T @ dN[k, :] \
-                                         - (Hk * (ExpLDSquaredTimesInvExp / np.maximum(lambdaDelta, 1e-30))[:, None]).T @ lambdaDelta
-
-                if k == 0:
-                    diff = xKDraw[:, k, c] - A_mat @ x0_vec
-                else:
-                    diff = xKDraw[:, k, c] - A_mat @ xKDraw[:, k - 1, c]
-                gradQQhat += diff * diff
-
-            gradQQhat_scaled = 0.5 * Q_inv @ gradQQhat - np.diag(K / 2.0 * np.linalg.inv(Q2))
-            ImMC[:R, :R] += np.outer(gradQQhat_scaled, gradQQhat_scaled)
-            if J > 0:
-                ImMC[R:R + J, R:R + J] += np.diag(gradQGammahat ** 2)
-
-        Im = ImMC / Mc
-        InfoMatrix = Ic - Im
-
+                eta = basisMat @ xKDraw[:, k, c] + history[k]
+                score[:, c] += _ssglm_history_terms(fitType, dN[k, :], HkAll[k], eta, 0.0)[0]
+        InfoMatrix[R:, R:] = complete - np.diag(np.mean(score**2, axis=1))
         return InfoMatrix
 
 
@@ -4162,15 +4096,7 @@ class DecodingAlgorithms:
             WkuTemp = np.atleast_2d(WkuTemp)
             if WkuTemp.shape[0] != K:
                 WkuTemp = np.diag(np.full(K, float(WkuTemp.flat[0])))
-            try:
-                chol_m = np.linalg.cholesky(WkuTemp)
-            except np.linalg.LinAlgError:
-                eigvals = np.linalg.eigvalsh(WkuTemp)
-                WkuTemp += np.eye(K) * (abs(min(eigvals.min(), 0.0)) + 1e-10)
-                chol_m = np.linalg.cholesky(WkuTemp)
-            for c in range(Mc):
-                z = np.random.randn(K)
-                xKDraw[r, :, c] = xK[r, :] + chol_m.T @ z
+            xKDraw[r] = _ssglm_path_draws(xK[r, :], WkuTemp, Mc)
 
         # Compute lambda for each MC draw and each trial
         time_vec = np.arange(minTime, maxTime + delta, delta)
@@ -4349,15 +4275,7 @@ class DecodingAlgorithms:
             WkuTemp = np.atleast_2d(WkuTemp)
             if WkuTemp.shape[0] != K:
                 WkuTemp = np.diag(np.full(K, float(WkuTemp.flat[0])))
-            try:
-                chol_m = np.linalg.cholesky(WkuTemp)
-            except np.linalg.LinAlgError:
-                eigvals = np.linalg.eigvalsh(WkuTemp)
-                WkuTemp += np.eye(K) * (abs(min(eigvals.min(), 0.0)) + 1e-10)
-                chol_m = np.linalg.cholesky(WkuTemp)
-            for c in range(Mc):
-                z = np.random.randn(K)
-                xKDraw[r, :, c] = xK[r, :] + chol_m.T @ z
+            xKDraw[r] = _ssglm_path_draws(xK[r, :], WkuTemp, Mc)
 
         # Compute lambda and spike-rate difference for each MC draw
         time_vec = np.arange(minTime, maxTime + delta, delta)

@@ -1,9 +1,13 @@
 # Release Notes
 
-## Unreleased
+## v0.8.0 — 2026-12-31
 
-**Results change if you used `ssglm`, `ssglmFB`, `PPSS_EM` or `PPSS_EMFB`.
-Run those fits again.**
+Corrected state-space GLM. **Results change. Run your fits again if you used
+`ssglm`, `ssglmFB`, `PPSS_EM`, `PPSS_EMFB`, `ComputeStimulusCIs`,
+`computeSpikeRateCIs` or `computeSpikeRateDiffCIs`.** Estimates of `psthGLM`
+move a little, because of the edges of its pulses.
+
+nSTAT v1.8.0 for MATLAB has the same corrections (cajigaslab/nSTAT#150).
 
 **Fixed** (`DecodingAlgorithms`, state-space GLM)
 
@@ -16,15 +20,68 @@ Run those fits again.**
   highest log-likelihood of the observed spikes (Eqs. A6-A7). In 25 simulated
   neurons whose log rates changed by an SD of 0.3 per trial, with EM started
   at 0.1, the median estimate was 0.10 before and is 0.26 now. The error comes
-  from the MATLAB source, which still has it.
+  from the MATLAB source.
+- EM estimates the state before trial 1, as in Czanner et al. (2008). It stayed
+  at the mean of all trials, and this pulled the first trials towards that mean.
+  In a simulated neuron whose rate rose from 10 to 40 spikes/s over 50 trials,
+  trial 1 came out at 23 spikes/s, and the rate seemed to fall over the first
+  ten trials. Trial 1 now comes out at 14 spikes/s, and the rate rises. The error
+  comes from the MATLAB source.
+- `ssglm` and `ssglmFB` take their start values from all trials together, as
+  MATLAB does. They took them from trial 1 alone. A basis function without a
+  spike in trial 1 started at a rate near zero, and EM could run away from there:
+  with 20 trials, 25 basis functions and 10 to 40 spikes/s, the estimated rates
+  reached 1e19 spikes/s. This error was only in Python.
+- `estimateVarianceAcrossTrials` treats each basis function on its own. It
+  filled up the values of the basis functions with fewer spikes with zeros, so
+  their variances came out too large. This error was only in Python.
+- The confidence bands have the right width in every trial. The three
+  functions for bands drew the states with the wrong triangular factor of their
+  covariance over trials. The bands were too wide in the first trials and too
+  narrow in the last ones. In a simulated neuron with 40 trials, the log rate
+  was drawn with an SD of 0.22 instead of 0.14 in trial 1, and of 0.15 instead
+  of 0.28 in trial 40. Comparisons between trials changed with them. This error
+  was only in Python.
+- EM finds the history coefficients of binomial fits. A wrong second derivative
+  in `PPSS_MStep` made its steps far too small, so the coefficients stayed at
+  their start value. Poisson fits had the right one. In fits of both types, the
+  coefficients stayed at zero when all of them started there.
+- The standard errors in the `FitResult` are right. `ssglm` reported 1 for every
+  variance and history coefficient. `ssglmFB` used `estimateInfoMat`, which had
+  wrong powers of the variance between trials and the same wrong second
+  derivative for binomial fits: in simulated data the standard errors of `Q`
+  were 3 to 30 times too small, and those of binomial history coefficients about
+  20 times. They now agree with the curvature of the log-likelihood. The standard
+  error is NaN where the log-likelihood does not curve down, because it is highest
+  at a variance of zero or because the spikes do not determine the variance.
+  Before, the root of the absolute value of a negative number was reported.
+- `dev`, `AIC`, `BIC` and `logLL` in the `FitResult` come from the rates at the
+  estimated states, as for every other GLM, so a state-space GLM can be compared
+  with a PSTH model. Before, `ssglm` included the log-likelihood of the states,
+  and a Poisson fit lacked a constant of twice the number of spikes.
+- `ssglm` and `ssglmFB` work with four or five trials. They stopped with "SVD
+  did not converge".
 - `PPSS_EMFB` returns the states, variances and history weights of its best
   pass. The states came from the last pass before.
 - The log-likelihood of `PPSS_EStep` no longer becomes infinite when there are
   many basis functions with small variances.
+- Fits with a history window that never holds a spike, such as a refractory
+  period, take a fraction of the time (6 instead of 48 seconds in our example).
+  The estimates are the same.
 - `PPSS_EM` and `PPSS_EMFB` return the log-likelihood of the observed spikes as
-  `logll`. The meaning of the log-likelihood and AIC in the `FitResult` has not
-  changed. `PPSS_EM` returns the whole parameter history; it kept the last ten
+  `logll`. `PPSS_EM` returns the whole parameter history; it kept the last ten
   steps before, out of order.
+- The pulses of `generateUnitImpulseBasis` hold the same samples as in MATLAB. A
+  sample on the edge between two pulses could fall into the pulse before, because
+  `3 * 0.2` is slightly above 0.6 in floating point. This moves estimates of
+  `psthGLM` and of the state-space GLM a little. From the same simulated spikes,
+  `ssglm` now gives the estimates, log-likelihood, AIC and BIC of nSTAT with the
+  same corrections in MATLAB R2026a, to 1e-4 for Poisson fits.
+- Paper Example 3 reports the right learning trial. It gave the trial before the
+  first one whose rate differs from trial 1, because it counted trials from 0.
+  With the corrected bands the figure shows trial 7; it showed 13. The number
+  depends on the simulated spikes: ten other simulations gave trials 6 to 13,
+  and the figure of the MATLAB toolbox shows trial 14.
 
 **Fixed** (example data)
 
