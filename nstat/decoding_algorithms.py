@@ -67,6 +67,40 @@ def _numba_kernels_module():
     return _numba_kernels
 
 
+def _ssglm_posterior_logdet(WK, Wku) -> float:
+    """Log determinant of the joint posterior covariance of all SSGLM states.
+
+    ``WK`` (R, R, K) and ``Wku`` (R, R, K, K) are the smoothed covariances.  The
+    posterior is a Markov chain over trials, so the determinant is the product
+    of the determinants of ``Cov(x_k | x_{k+1}, spikes)`` and of the last trial.
+    Returns ``nan`` when a covariance is not positive definite.
+    """
+    W = np.moveaxis(np.asarray(WK, dtype=float), -1, 0)
+    k = np.arange(W.shape[0] - 1)
+    cross = np.asarray(Wku, dtype=float)[:, :, k, k + 1].transpose(2, 0, 1)
+    try:
+        given_next = W[:-1] - cross @ np.linalg.solve(W[1:], np.swapaxes(cross, 1, 2))
+        sign, logdet = np.linalg.slogdet(np.concatenate([given_next, W[-1:]]))
+    except np.linalg.LinAlgError:
+        return np.nan
+    return float(np.sum(logdet)) if np.all(sign > 0) else np.nan
+
+
+def _ssglm_observed_logll(expectedLogll, WK, Wku) -> float:
+    """Log-likelihood of the spikes of a state-space GLM, up to a constant.
+
+    Czanner et al. (2008), Eqs. A6-A7: the expected complete-data
+    log-likelihood minus the expected log posterior of the states.
+    ``PPSS_EStep`` returns the first term only.  That term can fall while the
+    likelihood rises (typically when ``Q`` grows from a small start value), so
+    it cannot tell EM when to stop.  Returns ``-inf`` for a failed step.
+    """
+    R, K = np.shape(WK)[1:]
+    # PPSS_EStep subtracts R*K*log(2*pi), twice the constant of Eq. A2.
+    value = expectedLogll + R * K * (np.log(2.0 * np.pi) + 0.5) + 0.5 * _ssglm_posterior_logdet(WK, Wku)
+    return float(value) if np.isfinite(value) else -np.inf
+
+
 def _as_observation_matrix(dN) -> np.ndarray:
     obs = np.asarray(dN, dtype=float)
     if obs.ndim == 1:
@@ -3030,7 +3064,7 @@ class DecodingAlgorithms:
         fitResults : FitResult object with goodness-of-fit diagnostics
         stimulus : (R, K) estimated stimulus effect
         stimCIs : (R, K, 2) stimulus confidence intervals
-        logll : float, log-likelihood at convergence
+        logll : float, log-likelihood of the observed spikes (Eq. A6), best pass
         QhatAll : parameter history
         gammahatAll : parameter history
         nIter : total EM iterations
@@ -3067,6 +3101,8 @@ class DecodingAlgorithms:
         WK = None
         Wku = None
 
+        best = None  # (xK, WK, Wku, Q, gamma, logll) of the best pass
+
         while not stoppingCriteria and cnt < maxIter:
             # Forward EM
             xK, WK, Wku, Qnew, gnew, ll, _, _, _, negLL = DecodingAlgorithms.PPSS_EM(
@@ -3101,6 +3137,8 @@ class DecodingAlgorithms:
             Qhat_history.append(Qnew.copy())
             gammahat_history.append(gnew.copy())
             logll_list.append(ll)
+            if best is None or ll > best[-1]:
+                best = (xK, WK, Wku, Qnew, gnew, ll)
 
             xK0 = xK[:, 0]
 
@@ -3132,38 +3170,29 @@ class DecodingAlgorithms:
                 if dMax < tolAbs and dMaxRel < tolRel:
                     stoppingCriteria = True
 
-                if abs(dLikelihood) < llTol or dLikelihood < 0:
+                if abs(dLikelihood) < llTol or dLikelihood < 0 or not np.isfinite(ll):
                     stoppingCriteria = True
 
             cnt += 1
 
-        # Select best iteration
-        logll_arr = np.array(logll_list)
-        if logll_arr.size > 0:
-            maxLLIndex = int(np.argmax(logll_arr))
-        else:
-            maxLLIndex = 0
-
-        xKFinal = xK
-        WKFinal = WK
-        WkuFinal = Wku
-        Qhat = Qhat_history[min(maxLLIndex + 1, len(Qhat_history) - 1)]
-        gammahat = gammahat_history[min(maxLLIndex + 1, len(gammahat_history) - 1)]
-        logll = float(logll_arr[maxLLIndex]) if logll_arr.size > 0 else -np.inf
+        # States, variances and likelihood all come from the best pass
+        xKFinal, WKFinal, WkuFinal, Qhat, gammahat, logll = best
 
         QhatAll = np.column_stack(Qhat_history) if Qhat_history else Q0_vec.reshape(-1, 1)
         gammahatAll = np.vstack(gammahat_history) if gammahat_history and gammahat_history[0].size > 0 else np.array([[]])
 
         R = numBasis
-        x0Final = xK[:, 0] if xK is not None else np.zeros(R)
+        x0Final = xKFinal[:, 0]
         SumXkTermsFinal = np.diag(Qhat) * K
         McInfo = 100
         McCI = 3000
 
-        # Observed log-likelihood
-        logllobs = logll + R * K * np.log(2 * np.pi) + K / 2.0 * np.log(
-            max(float(np.prod(np.maximum(Qhat, np.finfo(float).eps))), np.finfo(float).eps)
-        ) + 0.5 * float(np.trace(np.linalg.pinv(np.diag(Qhat)) @ SumXkTermsFinal))
+        # FitResult keeps the expected log-likelihood of the spikes given the
+        # states, because its AIC counts the states of every trial as
+        # parameters.  Removing the state terms from logll (Eq. A6) leaves it.
+        logllobs = logll - 0.5 * _ssglm_posterior_logdet(WKFinal, WkuFinal) + K / 2.0 * float(
+            np.sum(np.log(np.maximum(Qhat, np.finfo(float).eps)))
+        )
 
         nIter = cnt
 
@@ -3188,6 +3217,12 @@ class DecodingAlgorithms:
     def PPSS_EM(A, Q0, x0, dN, fitType, delta, gamma0, windowTimes, numBasis, HkAll):
         """Inner EM loop for state-space GLM.
 
+        The loop ends when the parameters settle, when the log-likelihood
+        changes by less than ``llTol``, or after ``_EM_MAX_ITER`` steps.  It
+        returns the step with the highest log-likelihood of the observed spikes
+        (Czanner et al. 2008, Eqs. A6-A7).  The E-step is approximate, so that
+        value can fall; a fall does not end the loop.
+
         Parameters
         ----------
         A : (R, R) state transition
@@ -3203,7 +3238,11 @@ class DecodingAlgorithms:
 
         Returns
         -------
-        xKFinal, WKFinal, WkuFinal, Qhat, gammahat, logll, QhatAll, gammahatAll, nIter, negLL
+        xKFinal, WKFinal, WkuFinal, Qhat, gammahat : the returned step
+        logll : float, log-likelihood of the observed spikes at that step
+        QhatAll, gammahatAll : (R, nIter + 1), (nIter + 1, J), start values first
+        nIter : number of EM steps; ``_EM_MAX_ITER`` means the limit was reached
+        negLL : True if the log-likelihood fell after the returned step
         """
         if numBasis is None:
             numBasis = 20
@@ -3217,98 +3256,43 @@ class DecodingAlgorithms:
 
         gamma0_vec = np.asarray(gamma0, dtype=float).reshape(-1) if gamma0 is not None else np.array([], dtype=float)
 
-        tolAbs = _EM_TOL_ABS
-        tolRel = _EM_TOL_REL
-        llTol = _EM_LL_TOL
-        maxIter = _EM_MAX_ITER
-        numToKeep = 10
-
-        # Circular buffer storage
-        Qhat = np.zeros((Q0_vec.size, numToKeep), dtype=float)
-        Qhat[:, 0] = Q0_vec
-        gammahat = np.zeros((numToKeep, gamma0_vec.size), dtype=float)
-        gammahat[0, :] = gamma0_vec
-
-        xK_buf = [None] * numToKeep
-        WK_buf = [None] * numToKeep
-        Wku_buf = [None] * numToKeep
-
         x0hat = np.asarray(x0, dtype=float).reshape(-1)
-        logll_list = []
-        dLikelihood = [np.inf]
-        negLL = False
-        stoppingCriteria = False
+        QhatAll = [Q0_vec]
+        gammahatAll = [gamma0_vec]
+        best = None  # (index, xK, WK, Wku) of the step with the highest likelihood
+        bestLL = -np.inf
+        lastLL = -np.inf
         cnt = 0
 
-        while not stoppingCriteria and cnt < maxIter:
-            si = cnt % numToKeep
-            si_p1 = (cnt + 1) % numToKeep
-            si_m1 = (cnt - 1) % numToKeep
-
-            xK_cur, WK_cur, Wku_cur, ll, SumXkTerms, _ = DecodingAlgorithms.PPSS_EStep(
-                A, Qhat[:, si], x0hat, dN, HkAll, fitType, delta, gammahat[si, :], numBasis
+        while cnt < _EM_MAX_ITER:
+            Q_cur, gamma_cur = QhatAll[cnt], gammahatAll[cnt]
+            xK_cur, WK_cur, Wku_cur, expectedLL, SumXkTerms, _ = DecodingAlgorithms.PPSS_EStep(
+                A, Q_cur, x0hat, dN, HkAll, fitType, delta, gamma_cur, numBasis
             )
-            xK_buf[si] = xK_cur
-            WK_buf[si] = WK_cur
-            Wku_buf[si] = Wku_cur
-            logll_list.append(ll)
+            ll = _ssglm_observed_logll(expectedLL, WK_cur, Wku_cur)
+            if best is None or ll > bestLL:
+                best, bestLL = (cnt, xK_cur, WK_cur, Wku_cur), ll
 
-            Qnew, gnew = DecodingAlgorithms.PPSS_MStep(
-                dN, HkAll, fitType, xK_cur, WK_cur, gammahat[si, :], delta, SumXkTerms, windowTimes
+            Q_new, gamma_new = DecodingAlgorithms.PPSS_MStep(
+                dN, HkAll, fitType, xK_cur, WK_cur, gamma_cur, delta, SumXkTerms, windowTimes
             )
-            Qhat[:, si_p1] = Qnew
-            gammahat[si_p1, :] = gnew
-
-            if cnt == 0:
-                dLikelihood.append(np.inf)
-            else:
-                dLikelihood.append(logll_list[cnt] - logll_list[cnt - 1])
-
-            # Check convergence
-            if cnt > 0:
-                dQvals = np.abs(np.sqrt(np.maximum(Qhat[:, si], 0)) - np.sqrt(np.maximum(Qhat[:, si_m1], 0)))
-                dGamma = np.abs(gammahat[si, :] - gammahat[si_m1, :])
-                dMax = max(np.max(dQvals), np.max(dGamma)) if dGamma.size > 0 else float(np.max(dQvals))
-
-                Q_prev = np.sqrt(np.maximum(Qhat[:, si_m1], 1e-30))
-                dQRel = float(np.max(np.abs(dQvals / Q_prev)))
-                if dGamma.size > 0:
-                    g_prev = np.maximum(np.abs(gammahat[si_m1, :]), 1e-30)
-                    dGammaRel = float(np.max(np.abs(dGamma / g_prev)))
-                    dMaxRel = max(dQRel, dGammaRel)
-                else:
-                    dMaxRel = dQRel
-
-                if dMax < tolAbs and dMaxRel < tolRel:
-                    stoppingCriteria = True
-                    negLL = False
-
-                if abs(dLikelihood[-1]) < llTol or dLikelihood[-1] < 0:
-                    stoppingCriteria = True
-                    negLL = True
-
+            QhatAll.append(np.asarray(Q_new, dtype=float).reshape(-1))
+            gammahatAll.append(np.asarray(gamma_new, dtype=float).reshape(-1))
             cnt += 1
 
-        # Select best iteration by log-likelihood
-        logll_arr = np.array(logll_list)
-        if logll_arr.size > 0:
-            maxLLIndex = int(np.argmax(logll_arr))
-        else:
-            maxLLIndex = 0
+            sd_new, sd_cur = (np.sqrt(np.maximum(q, 1e-30)) for q in (QhatAll[-1], Q_cur))
+            change = np.concatenate([np.abs(sd_new - sd_cur), np.abs(gammahatAll[-1] - gamma_cur)])
+            size = np.concatenate([sd_cur, np.maximum(np.abs(gamma_cur), 1e-30)])
+            settled = change.max() < _EM_TOL_ABS and (change / size).max() < _EM_TOL_REL
+            if settled or abs(ll - lastLL) < _EM_LL_TOL:
+                break
+            lastLL = ll
 
-        maxLLIndMod = maxLLIndex % numToKeep
+        index, xKFinal, WKFinal, WkuFinal = best
+        QhatFinal, gammahatFinal, logllFinal = QhatAll[index], gammahatAll[index], float(bestLL)
         nIter = cnt
-
-        xKFinal = xK_buf[maxLLIndMod] if xK_buf[maxLLIndMod] is not None else np.zeros((numBasis, dN.shape[0]))
-        WKFinal = WK_buf[maxLLIndMod] if WK_buf[maxLLIndMod] is not None else np.zeros((numBasis, numBasis, dN.shape[0]))
-        WkuFinal = Wku_buf[maxLLIndMod] if Wku_buf[maxLLIndMod] is not None else np.zeros((numBasis, numBasis, dN.shape[0], dN.shape[0]))
-
-        QhatFinal = Qhat[:, maxLLIndMod]
-        gammahatFinal = gammahat[maxLLIndMod, :]
-        logllFinal = float(logll_arr[maxLLIndex]) if logll_arr.size > 0 else -np.inf
-
-        QhatAll = Qhat[:, : min(cnt + 1, numToKeep)]
-        gammahatAll = gammahat[: min(cnt + 1, numToKeep), :]
+        negLL = index < cnt - 1  # the likelihood fell after the returned step
+        QhatAll, gammahatAll = np.column_stack(QhatAll), np.vstack(gammahatAll)
 
         return xKFinal, WKFinal, WkuFinal, QhatFinal, gammahatFinal, logllFinal, QhatAll, gammahatAll, nIter, negLL
 
@@ -3492,10 +3476,10 @@ class DecodingAlgorithms:
                 ExplogLD = linpred - np.log(1.0 + np.exp(linpred)) - Wk * lambdaDelta * (1.0 - lambdaDelta) * 0.5
                 sumPPll += float(np.sum(dN[k, :] * ExplogLD - ExplambdaDelta))
 
-        det_Q = float(np.prod(np.maximum(Q_diag, np.finfo(float).eps)))
+        logdet_Q = float(np.sum(np.log(np.maximum(Q_diag, np.finfo(float).eps))))
         logll = (
             -R * K * np.log(2.0 * np.pi)
-            - K / 2.0 * np.log(det_Q)
+            - K / 2.0 * logdet_Q
             + sumPPll
             - 0.5 * float(np.trace(np.linalg.pinv(Q_mat) @ sumXkTerms))
         )

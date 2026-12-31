@@ -1,5 +1,31 @@
 # Release Notes
 
+## Unreleased
+
+**Results change if you used `ssglm`, `ssglmFB`, `PPSS_EM` or `PPSS_EMFB`.
+Run those fits again.**
+
+**Fixed** (`DecodingAlgorithms`, state-space GLM)
+
+- `PPSS_EM` no longer stops too early. It ended as soon as the expected
+  complete-data log-likelihood fell. That value leaves out the second term of
+  Eq. A6 in Czanner et al. (2008), and it falls at once when the variance
+  between trials has to grow from its start value. EM then returned the start
+  value after two or three steps, so changes across trials came out too small.
+  The loop now ends when the parameters settle and returns the step with the
+  highest log-likelihood of the observed spikes (Eqs. A6-A7). In 25 simulated
+  neurons whose log rates changed by an SD of 0.3 per trial, with EM started
+  at 0.1, the median estimate was 0.10 before and is 0.26 now. The error comes
+  from the MATLAB source, which still has it.
+- `PPSS_EMFB` returns the states, variances and history weights of its best
+  pass. The states came from the last pass before.
+- The log-likelihood of `PPSS_EStep` no longer becomes infinite when there are
+  many basis functions with small variances.
+- `PPSS_EM` and `PPSS_EMFB` return the log-likelihood of the observed spikes as
+  `logll`. The meaning of the log-likelihood and AIC in the `FitResult` has not
+  changed. `PPSS_EM` returns the whole parameter history; it kept the last ten
+  steps before, out of order.
+
 ## v0.7.0 — 2026-12-27
 
 Corrected point-process decoding. **Results change. Run your analysis again
