@@ -1446,6 +1446,21 @@ Schema for each entry:
 
 ---
 
+### Bug: Standard errors of the state-space GLM, and the history step of binomial fits
+
+- **MATLAB location:** `DecodingAlgorithms.m` `estimateInfoMat` and `+nstat/+decoding/SSGLM.m` `PPSS_MStep` in `cajigaslab/nSTAT@1ddc5a6`
+- **Defect class:** Bug
+- **MATLAB behavior:** `estimateInfoMat` uses `K/(2*Q^2) + S/Q^3` for the information of the complete data, where S is the sum of the squared steps of a state; the first term has the wrong sign. It uses `S/(2*Q) - K/(2*Q^2)` for the score; the powers of `Q` are swapped. The standard errors of `Q` come out 3 to 30 times too small. For `fitType` `'binomial'`, both functions add `p*(1-p)` to the second derivative for the history coefficients where it has to be subtracted, and a variance term with wrong powers that grows as `1/p`. The Newton steps of `PPSS_MStep` are far too small, so EM leaves the coefficients at their start value, and the standard errors are about 20 times too small. `PPSS_MStep` also evaluates the binomial rate at the coefficients of the previous EM step. Poisson fits have the right history step.
+- **Correct behavior:** The derivatives of the expected log-likelihood in `PPSS_EStep`, and Louis (1982), J R Stat Soc B 44:226-233, for the observed information. The covariance of the score of `Q` has a closed form, because the states are jointly Gaussian given the spikes. Checked against the exact likelihood and numerical derivatives in `tests/test_ssglm_uncertainty.py`.
+- **Python implementation:**
+  - `nstat/decoding_algorithms.py` `estimateInfoMat`, `PPSS_MStep`, `_ssglm_history_terms`, `_ssglm_squared_step_cov`
+  - Each Newton step is at most 1. A full step from a far start value can jump to where a bin is certain to hold a spike and the gradient is zero.
+- **Fixture impact:** `v9_PPSS_MStep.mat` unchanged; its drift recipe compares `Qhat`, which has not changed
+- **Discovered:** 2026-12-31
+- **Upstream status:** not-fixed-upstream
+
+---
+
 ## Reviewer checklist for parity-affecting PRs
 
 - [ ] Every modified gold fixture has a defects-ledger entry

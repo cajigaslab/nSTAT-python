@@ -1667,10 +1667,9 @@ class SpikeTrainCollection:
         )
 
         # Package results
-        fitResults = DecodingAlgorithms.prepareEMResults(
+        fitResults = DecodingAlgorithms._ssglm_fit_result(
             fitType, self.name if hasattr(self, 'name') else 'N01',
-            dN, HkAll, xK, WK, Qhat, gammahat, windowTimes, delta,
-            np.eye(Qhat.size + gammahat.size), logll
+            dN, HkAll, A, x0, xK, WK, Wku, Qhat, gammahat, windowTimes, delta
         )
 
         return xK, WK, Qhat, gammahat, logll, fitResults
@@ -2192,8 +2191,8 @@ class SpikeTrainCollection:
             fcoeffs = coeffsTemp
 
         diffs = np.diff(fcoeffs, axis=1)
-        if diffs.shape[1] <= 1:
-            varEst = np.full(numBasis, np.nan, dtype=float)
+        if diffs.shape[1] <= 1:  # var of one value is 0, as in MATLAB
+            varEst = np.zeros(numBasis, dtype=float)
         else:
             with np.errstate(invalid="ignore", divide="ignore"):
                 varEst = np.nanvar(diffs, axis=1, ddof=1)

@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-**Results change if you used `ssglm`, `ssglmFB`, `PPSS_EM` or `PPSS_EMFB`.
-Run those fits again.**
+**Results change if you used the state-space GLM: `ssglm`, `ssglmFB`,
+`PPSS_EM`, `PPSS_EMFB`, `ComputeStimulusCIs`, `computeSpikeRateCIs` or
+`computeSpikeRateDiffCIs`. Run those fits again.**
 
 **Fixed** (`DecodingAlgorithms`, state-space GLM)
 
@@ -16,15 +17,41 @@ Run those fits again.**
   highest log-likelihood of the observed spikes (Eqs. A6-A7). In 25 simulated
   neurons whose log rates changed by an SD of 0.3 per trial, with EM started
   at 0.1, the median estimate was 0.10 before and is 0.26 now. The error comes
-  from the MATLAB source, which still has it.
+  from the MATLAB source.
+- The confidence bands have the right width in every trial. The three
+  functions for bands drew the states with the wrong triangular factor of their
+  covariance over trials. The bands were too wide in the first trials and too
+  narrow in the last ones. In a simulated neuron with 40 trials, the log rate
+  was drawn with an SD of 0.22 instead of 0.14 in trial 1, and of 0.15 instead
+  of 0.28 in trial 40. Comparisons between trials changed with them. This error
+  was only in Python.
+- EM finds the history coefficients of binomial fits. A wrong second derivative
+  in `PPSS_MStep` made its steps far too small, so the coefficients stayed at
+  their start value. Poisson fits had the right one.
+- The standard errors in the `FitResult` are right. `ssglm` reported 1 for every
+  variance and history coefficient. `ssglmFB` used `estimateInfoMat`, which had
+  wrong powers of the variance between trials and the same wrong second
+  derivative for binomial fits: in simulated data the standard errors of `Q`
+  were 3 to 30 times too small, and those of binomial history coefficients about
+  20 times. They now agree with the curvature of the log-likelihood.
+- `dev`, `AIC`, `BIC` and `logLL` in the `FitResult` come from the rates at the
+  estimated states, as for every other GLM, so a state-space GLM can be compared
+  with a PSTH model. Before, `ssglm` included the log-likelihood of the states,
+  and a Poisson fit lacked a constant of twice the number of spikes.
+- `ssglm` and `ssglmFB` work with four or five trials. They stopped with "SVD
+  did not converge".
 - `PPSS_EMFB` returns the states, variances and history weights of its best
   pass. The states came from the last pass before.
 - The log-likelihood of `PPSS_EStep` no longer becomes infinite when there are
   many basis functions with small variances.
 - `PPSS_EM` and `PPSS_EMFB` return the log-likelihood of the observed spikes as
-  `logll`. The meaning of the log-likelihood and AIC in the `FitResult` has not
-  changed. `PPSS_EM` returns the whole parameter history; it kept the last ten
+  `logll`. `PPSS_EM` returns the whole parameter history; it kept the last ten
   steps before, out of order.
+- Paper Example 3 reports the right learning trial. It gave the trial before the
+  first one whose rate differs from trial 1, because it counted trials from 0.
+  With the corrected bands the figure shows trial 7; it showed 13. The number
+  depends on the simulated spikes: ten other simulations gave trials 6 to 13,
+  and the figure of the MATLAB toolbox shows trial 14.
 
 **Fixed** (example data)
 
