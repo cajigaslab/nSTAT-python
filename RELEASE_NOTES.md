@@ -26,6 +26,13 @@ Run those fits again.**
   changed. `PPSS_EM` returns the whole parameter history; it kept the last ten
   steps before, out of order.
 
+**Fixed** (example data)
+
+- `NSTAT_DATA_DIR` works with a read-only copy of the example data, such as
+  one that a lab shares. `ensure_example_data` stopped with a
+  `PermissionError`, because it writes a small note into the folder the first
+  time.
+
 ## v0.7.0 — 2026-12-27
 
 Corrected point-process decoding. **Results change. Run your analysis again

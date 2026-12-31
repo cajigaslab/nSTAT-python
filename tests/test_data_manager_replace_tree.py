@@ -102,6 +102,21 @@ def test_replace_rolls_back_when_carry_over_fails(tmp_path: Path, monkeypatch) -
     assert not dest.with_name("nstat_data.bak").exists()
 
 
+def test_ensure_example_data_accepts_a_read_only_copy(tmp_path: Path, monkeypatch) -> None:
+    """``NSTAT_DATA_DIR`` can name a copy that a lab shares and only its owner can change."""
+    shared = tmp_path / "shared"
+    for required in data_manager.get_example_data_info(shared / "data").required_files:
+        _write(required, "payload")
+    monkeypatch.setenv("NSTAT_DATA_DIR", str(shared / "data"))
+
+    def read_only(*args, **kwargs) -> None:
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(data_manager, "_write_sentinel", read_only)
+
+    assert data_manager.ensure_example_data(download=False) == (shared / "data").resolve()
+
+
 def test_ensure_example_data_download_keeps_tracked_cache_files(
     tmp_path: Path, monkeypatch
 ) -> None:

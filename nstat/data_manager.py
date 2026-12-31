@@ -7,6 +7,7 @@ the Python Git tree.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -332,7 +333,9 @@ def ensure_example_data(download: bool = True) -> Path:
     data_dir = get_data_dir()
     if data_is_present(data_dir):
         if not (data_dir / SENTINEL_NAME).exists():
-            _write_sentinel(data_dir, source_url="local-existing")
+            # A copy that a lab shares can be read-only. The note is not needed.
+            with contextlib.suppress(OSError):
+                _write_sentinel(data_dir, source_url="local-existing")
         return data_dir
 
     offline = os.environ.get("NSTAT_OFFLINE", "").strip().lower() in (
