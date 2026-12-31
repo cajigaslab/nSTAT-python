@@ -438,9 +438,7 @@ def run_python(ml_dN=None):
             xK, WkuFinal, ml_dN, 0, tmax, fitType, delta, gammahat, windowTimes,
         )
         sig_cols = np.where(sigMat[0, :] == 1)[0]
-        lt = int(sig_cols[0]) if sig_cols.size > 0 else 2
-        if lt < 2:
-            lt = 2
+        lt = int(sig_cols[0]) + 1 if sig_cols.size > 0 else 2
 
         results["tRate_data"] = np.asarray(tRate.data, dtype=float).ravel()
         results["probMat_row0"] = np.asarray(probMat[0, :], dtype=float)

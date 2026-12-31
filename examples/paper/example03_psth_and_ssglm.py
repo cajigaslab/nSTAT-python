@@ -555,11 +555,10 @@ def run_part_b(data_dir, export_dir=None):
             xK, WkuFinal, dN, 0, tmax, fitType, delta, gammahat, windowTimes,
         )
 
-        # Find first learning trial (first column where significance appears)
+        # Find first learning trial (first column where significance appears).
+        # lt is a trial number: it starts at 1, like the time axis of tRate.
         sig_cols = np.where(sigMat[0, :] == 1)[0]
-        lt = int(sig_cols[0]) if sig_cols.size > 0 else 2
-        if lt < 2:
-            lt = 2
+        lt = int(sig_cols[0]) + 1 if sig_cols.size > 0 else 2
 
         # ------------------------------------------------------------------
         # Figure 6: Learning trial comparison + significance matrix (2x3)
@@ -580,12 +579,13 @@ def run_part_b(data_dir, export_dir=None):
 
         # (1,2)+(1,3)+(2,2)+(2,3): significance matrix
         ax2 = fig6.add_subplot(2, 3, (2, 6))
-        ax2.imshow(probMat, cmap="gray_r", aspect="auto")
         kTrials = sigMat.shape[0]
+        ax2.imshow(probMat, cmap="gray_r", aspect="auto",
+                   extent=(0.5, kTrials + 0.5, kTrials + 0.5, 0.5))
         for k in range(kTrials):
             for m in range(k + 1, kTrials):
                 if sigMat[k, m] == 1:
-                    ax2.plot(m, k, "r*", markersize=6)
+                    ax2.plot(m + 1, k + 1, "r*", markersize=6)
         ax2.xaxis.set_ticks_position("top")
         ax2.xaxis.set_label_position("top")
         ax2.yaxis.set_ticks_position("right")
