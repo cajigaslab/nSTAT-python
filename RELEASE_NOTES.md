@@ -18,6 +18,20 @@
   neurons whose log rates changed by an SD of 0.3 per trial, with EM started
   at 0.1, the median estimate was 0.10 before and is 0.26 now. The error comes
   from the MATLAB source.
+- EM estimates the state before trial 1, as in Czanner et al. (2008). It stayed
+  at the mean of all trials, and this pulled the first trials towards that mean.
+  In a simulated neuron whose rate rose from 10 to 40 spikes/s over 50 trials,
+  trial 1 came out at 23 spikes/s, and the rate seemed to fall over the first
+  ten trials. Trial 1 now comes out at 14 spikes/s, and the rate rises. The error
+  comes from the MATLAB source.
+- `ssglm` and `ssglmFB` take their start values from all trials together, as
+  MATLAB does. They took them from trial 1 alone. A basis function without a
+  spike in trial 1 started at a rate near zero, and EM could run away from there:
+  with 20 trials, 25 basis functions and 10 to 40 spikes/s, the estimated rates
+  reached 1e19 spikes/s. This error was only in Python.
+- `estimateVarianceAcrossTrials` treats each basis function on its own. It
+  filled up the values of the basis functions with fewer spikes with zeros, so
+  their variances came out too large. This error was only in Python.
 - The confidence bands have the right width in every trial. The three
   functions for bands drew the states with the wrong triangular factor of their
   covariance over trials. The bands were too wide in the first trials and too
@@ -33,7 +47,9 @@
   wrong powers of the variance between trials and the same wrong second
   derivative for binomial fits: in simulated data the standard errors of `Q`
   were 3 to 30 times too small, and those of binomial history coefficients about
-  20 times. They now agree with the curvature of the log-likelihood.
+  20 times. They now agree with the curvature of the log-likelihood. A variance
+  whose likelihood is highest at zero has no such standard error: it is NaN now.
+  Before, the root of the absolute value of a negative number was reported.
 - `dev`, `AIC`, `BIC` and `logLL` in the `FitResult` come from the rates at the
   estimated states, as for every other GLM, so a state-space GLM can be compared
   with a PSTH model. Before, `ssglm` included the log-likelihood of the states,
@@ -44,6 +60,9 @@
   pass. The states came from the last pass before.
 - The log-likelihood of `PPSS_EStep` no longer becomes infinite when there are
   many basis functions with small variances.
+- Fits with a history window that never holds a spike, such as a refractory
+  period, take a fraction of the time (6 instead of 48 seconds in our example).
+  The estimates are the same.
 - `PPSS_EM` and `PPSS_EMFB` return the log-likelihood of the observed spikes as
   `logll`. `PPSS_EM` returns the whole parameter history; it kept the last ten
   steps before, out of order.

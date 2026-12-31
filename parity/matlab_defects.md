@@ -1450,12 +1450,29 @@ Schema for each entry:
 
 - **MATLAB location:** `DecodingAlgorithms.m` `estimateInfoMat` and `+nstat/+decoding/SSGLM.m` `PPSS_MStep` in `cajigaslab/nSTAT@1ddc5a6`
 - **Defect class:** Bug
-- **MATLAB behavior:** `estimateInfoMat` uses `K/(2*Q^2) + S/Q^3` for the information of the complete data, where S is the sum of the squared steps of a state; the first term has the wrong sign. It uses `S/(2*Q) - K/(2*Q^2)` for the score; the powers of `Q` are swapped. The standard errors of `Q` come out 3 to 30 times too small. For `fitType` `'binomial'`, both functions add `p*(1-p)` to the second derivative for the history coefficients where it has to be subtracted, and a variance term with wrong powers that grows as `1/p`. The Newton steps of `PPSS_MStep` are far too small, so EM leaves the coefficients at their start value, and the standard errors are about 20 times too small. `PPSS_MStep` also evaluates the binomial rate at the coefficients of the previous EM step. Poisson fits have the right history step.
+- **MATLAB behavior:** `estimateInfoMat` uses `K/(2*Q^2) + S/Q^3` for the information of the complete data, where S is the sum of the squared steps of a state; the first term has the wrong sign. It uses `S/(2*Q) - K/(2*Q^2)` for the score; the powers of `Q` are swapped. The standard errors of `Q` come out 3 to 30 times too small. For `fitType` `'binomial'`, both functions add `p*(1-p)` to the second derivative for the history coefficients where it has to be subtracted, and a variance term with wrong powers that grows as `1/p`. The Newton steps of `PPSS_MStep` are far too small, so EM leaves the coefficients at their start value, and the standard errors are about 20 times too small. `PPSS_MStep` also evaluates the binomial rate at the coefficients of the previous EM step. Poisson fits have the right history step. `prepareEMResults` takes the root of the absolute value of each variance, so a negative one, where the likelihood is highest at `Q = 0`, looks like a standard error.
 - **Correct behavior:** The derivatives of the expected log-likelihood in `PPSS_EStep`, and Louis (1982), J R Stat Soc B 44:226-233, for the observed information. The covariance of the score of `Q` has a closed form, because the states are jointly Gaussian given the spikes. Checked against the exact likelihood and numerical derivatives in `tests/test_ssglm_uncertainty.py`.
 - **Python implementation:**
   - `nstat/decoding_algorithms.py` `estimateInfoMat`, `PPSS_MStep`, `_ssglm_history_terms`, `_ssglm_squared_step_cov`
   - Each Newton step is at most 1. A full step from a far start value can jump to where a bin is certain to hold a spike and the gradient is zero.
+  - `prepareEMResults` reports NaN where the variance is not positive.
+  - A history window that never holds a spike has its optimum at minus infinity. MATLAB takes 300 Newton steps and then limits the coefficient to -10; Python sets it to -10 at once.
 - **Fixture impact:** `v9_PPSS_MStep.mat` unchanged; its drift recipe compares `Qhat`, which has not changed
+- **Discovered:** 2026-12-31
+- **Upstream status:** not-fixed-upstream
+
+---
+
+### Bug: EM of the state-space GLM does not estimate the state before trial 1
+
+- **MATLAB location:** `+nstat/+decoding/SSGLM.m` `PPSS_EM` in `cajigaslab/nSTAT@1ddc5a6`
+- **Defect class:** Bug
+- **MATLAB behavior:** `PPSS_EM` keeps `x0hat = x0`. `nstColl.ssglm` sets `x0` to the coefficients of one PSTH model of all trials, so the states of the first trials are pulled towards the mean of all trials. In a simulated neuron whose rate rises from 10 to 40 spikes/s over 50 trials, trial 1 comes out at 23 spikes/s and the rate falls over the first ten trials.
+- **Correct behavior:** Czanner et al. (2008), J Neurophysiol 99:2672-2693, estimate the parameters "(gamma, theta_0, Sigma)". The M-step for the state before trial 1 is the state from which trial 1 needs no step, `pinv(A) * x_(1|K)`; the sum of the squared steps, from which `Q` follows, changes with it.
+- **Python implementation:**
+  - `nstat/decoding_algorithms.py` `_ssglm_em`, called by `PPSS_EM` and `PPSS_EMFB`. `PPSS_EM` keeps its outputs.
+  - Checked against the exact likelihood in `tests/test_ssglm_em_convergence.py`.
+- **Fixture impact:** `v9_PPSS_EM.mat` unchanged; the drift recipe compares the states at the step that MATLAB returned, for which the state before trial 1 is still the start value
 - **Discovered:** 2026-12-31
 - **Upstream status:** not-fixed-upstream
 

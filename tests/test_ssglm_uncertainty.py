@@ -21,7 +21,7 @@ import numpy as np
 import pytest
 from test_ssglm_em_convergence import DELTA, NO_HISTORY, START, K, R, _em, _exact_logll, _spikes
 
-from nstat import DecodingAlgorithms, nspikeTrain
+from nstat import DecodingAlgorithms, decoding_algorithms, nspikeTrain
 from nstat.decoding_algorithms import _ssglm_observed_logll, _ssglm_squared_step_cov
 from nstat.trial import SpikeTrainCollection
 
@@ -88,19 +88,33 @@ def test_rate_bands_have_the_width_of_the_posterior():
 @pytest.mark.parametrize("seed", [0, 1, 2])
 def test_standard_error_of_the_state_variance(seed):
     dN = _spikes(0.3, seed)
-    xK, WK, Wku, Q, gamma, *_ = _em(dN)
-    sumXkTerms = DecodingAlgorithms.PPSS_EStep(np.eye(R), Q, START, dN, NO_HISTORY, "poisson", DELTA, gamma, R)[4]
+    xK, WK, Wku, Q, gamma, *_, x0 = _em(dN)
+    sumXkTerms = DecodingAlgorithms.PPSS_EStep(np.eye(R), Q, x0, dN, NO_HISTORY, "poisson", DELTA, gamma, R)[4]
     before = Wku.copy()
     info = DecodingAlgorithms.estimateInfoMat(
-        "poisson", dN, NO_HISTORY, np.eye(R), START, xK, WK, Wku, Q, gamma, None, sumXkTerms, DELTA
+        "poisson", dN, NO_HISTORY, np.eye(R), x0, xK, WK, Wku, Q, gamma, None, sumXkTerms, DELTA
     )
     assert np.array_equal(Wku, before)
     exact = np.zeros(R)
     for r in range(R):
         h = 0.1 * Q[r] * (np.arange(R) == r)
-        left, middle, right = (_exact_logll(dN, np.sqrt(q)) for q in (Q - h, Q, Q + h))
+        left, middle, right = (_exact_logll(dN, np.sqrt(q), x0) for q in (Q - h, Q, Q + h))
         exact[r] = (2.0 * middle - left - right) / h[r] ** 2
-    assert np.allclose(np.sqrt(np.diag(np.linalg.inv(info))), 1.0 / np.sqrt(exact), rtol=0.3)
+    # A pulse whose likelihood is highest at zero variance has no standard error.
+    variance, inside = np.diag(np.linalg.inv(info)), exact > 0
+    assert np.array_equal(variance > 0, inside)
+    assert inside.sum() >= 3
+    assert np.allclose(np.sqrt(variance[inside]), 1.0 / np.sqrt(exact[inside]), rtol=0.3)
+
+
+def test_fit_result_has_no_standard_error_without_positive_information():
+    dN = _spikes(0.1, 0)[:5]
+    xK, WK = np.tile(START[:, None], (1, 5)), np.tile(0.01 * np.eye(R)[:, :, None], (1, 1, 5))
+    fit = DecodingAlgorithms.prepareEMResults(
+        "poisson", 1, dN, NO_HISTORY[:5], xK, WK, np.full(R, 0.01), np.zeros(0), None, DELTA,
+        np.diag([100.0, -5.0, 25.0, 4.0]),
+    )
+    assert np.allclose(np.asarray(fit.stats[0]["se"])[-R:], [0.1, np.nan, 0.2, 0.5], equal_nan=True)
 
 
 def test_covariance_of_the_squared_steps_matches_draws():
@@ -135,7 +149,7 @@ def test_history_coefficients_reach_their_maximum(fitType, start):
         out = DecodingAlgorithms.PPSS_EStep(np.eye(r), Q, x0, dN, HkAll, fitType, BIN, g, r)
         return _ssglm_observed_logll(out[3], out[1], out[2])
 
-    xK, WK, Wku, Q, gamma, *_ = DecodingAlgorithms.PPSS_EM(
+    xK, WK, Wku, Q, gamma, *_, x0 = DecodingAlgorithms._ssglm_em(
         np.eye(r), np.full(r, 0.03), x0, dN, fitType, BIN, np.full(3, start), WINDOWS, r, HkAll
     )
     sumXkTerms = DecodingAlgorithms.PPSS_EStep(np.eye(r), Q, x0, dN, HkAll, fitType, BIN, gamma, r)[4]
@@ -151,6 +165,25 @@ def test_history_coefficients_reach_their_maximum(fitType, start):
         assert np.isclose(info[j], (2.0 * middle - left - right) / 0.01, rtol=0.15)
         # The E-step is approximate, so the slope is not exactly zero.
         assert abs(right - left) / 0.2 / np.sqrt(info[j]) < 0.5
+
+
+@pytest.mark.parametrize("fitType", ["poisson", "binomial"])
+def test_history_window_without_spikes(fitType, monkeypatch):
+    """A refractory period of one bin: the coefficient of the first window has no finite optimum."""
+    dN, x0, _ = _trials_with_history(fitType)
+    dN[:, 1:] *= dN[:, :-1] == 0  # no spike right after a spike
+    HkAll, r = DecodingAlgorithms._ssglm_build_history(dN, WINDOWS, BIN), x0.size
+    assert sum(float(Hk[:, 0] @ row) for Hk, row in zip(HkAll, dN, strict=True)) == 0
+    calls, terms = [], decoding_algorithms._ssglm_history_terms
+    monkeypatch.setattr(decoding_algorithms, "_ssglm_history_terms", lambda *a: calls.append(1) or terms(*a))
+
+    xK, WK = np.tile(x0[:, None], (1, len(dN))), np.zeros((r, r, len(dN)))
+    _, gamma = DecodingAlgorithms.PPSS_MStep(
+        dN, HkAll, fitType, xK, WK, np.full(3, -1.0), BIN, np.eye(r), WINDOWS
+    )
+    assert gamma[0] == -10.0  # as MATLAB: a rate of practically zero
+    assert np.all(np.abs(gamma[1:]) < 5.0)
+    assert len(calls) <= 15 * len(dN)  # 300 Newton steps before
 
 
 @pytest.mark.parametrize("withHistory", [False, True])
@@ -170,8 +203,10 @@ def test_fit_result_is_comparable_with_a_psth_model(fitType, withHistory):
 
     # The standard errors belong to the estimates; they were all 1 before.
     se = np.asarray(fit.stats[0]["se"])[-(r + gamma.size):]
-    assert np.all(np.isfinite(se))
-    assert np.all(se[:r] < 0.5)
+    known = np.isfinite(se)
+    assert known[r:].all() and known[:r].any()  # some variances end near zero
+    assert np.all(se[:r][known[:r]] < 0.5)
+    assert np.all(Q[~known[:r]] < 0.01)
     assert not np.any(np.isclose(se, 1.0, atol=1e-6))
 
     # dev, AIC and BIC as Analysis.GLMFit computes them from the same rates.

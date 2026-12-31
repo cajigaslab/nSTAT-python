@@ -47,9 +47,14 @@ smoother over trials
 ```python
 # population is an nstColl of spike trains, one per trial/neuron;
 # cfg is a TrialConfig as on the GLM page.
-result = population.ssglm(...)      # forward filter
-result = population.ssglmFB(...)    # forward-backward smoother (recommended)
+result = population.ssglm(...)      # EM, once through the trials
+result = population.ssglmFB(...)    # EM forward, backward and forward again (recommended)
 ```
+
+Both return the smoothed states of every trial. EM estimates how much each
+coefficient varies from trial to trial, the history coefficients, and the state
+before the first trial, so the first trials are not pulled towards the mean of
+all trials.
 
 ![A stimulus coefficient drifting across trials, with noisy per-trial estimates and a smoothed state-space estimate tracking the true latent state](figures/ssglm_drift.png)
 

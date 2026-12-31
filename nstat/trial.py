@@ -1568,7 +1568,10 @@ class SpikeTrainCollection:
         """State-space GLM via EM algorithm (forward only).
 
         Matches Matlab nstColl.ssglm(). Estimates time-varying firing rate
-        using a state-space model with EM parameter estimation.
+        using a state-space model with EM parameter estimation.  EM estimates
+        the variance between trials of each basis function, the history
+        coefficients and the state before trial 1.  It starts from one PSTH
+        model of all trials.
 
         Parameters
         ----------
@@ -1607,62 +1610,14 @@ class SpikeTrainCollection:
             basisWidth = 0.02
             numBasis = max(1, int((self.maxTime - self.minTime) / basisWidth))
 
-        # Convert spike trains to binary observation matrix (K x N)
-        dN = self.dataToMatrix().T  # dataToMatrix returns (N, K), transpose to (K, N)
-        dN = np.clip(dN, 0, 1)  # binarize
-        K, N = dN.shape
-
-        delta = 1.0 / float(self.sampleRate)
-        basisWidth = (float(self.maxTime) - float(self.minTime)) / float(numBasis)
-
-        # Get initial coefficients from GLM PSTH
-        x0 = self._psth_glm_coeffs(basisWidth, windowTimes, fitType)
-        if x0.size < numBasis:
-            x0 = np.concatenate([x0, np.zeros(numBasis - x0.size)])
-        elif x0.size > numBasis:
-            x0 = x0[:numBasis]
-
-        # Get initial history coefficients
-        if windowTimes is not None and len(windowTimes) > 1:
-            try:
-                from .analysis import Analysis
-                basis = self.generateUnitImpulseBasis(basisWidth, float(self.minTime), float(self.maxTime), float(self.sampleRate))
-                trial = Trial(SpikeTrainCollection([t.nstCopy() for t in self.nstrain]), CovariateCollection([basis]))
-                hist_arr = np.asarray(windowTimes, dtype=float).reshape(-1)
-                label_sel = [[basis.name, *list(basis.dataLabels)]]
-                cfg = TrialConfig(label_sel, float(self.sampleRate), hist_arr, [])
-                cfg.setName("GLM-PSTH+Hist")
-                cfgColl = ConfigCollection([cfg])
-                psthResult = Analysis.RunAnalysisForAllNeurons(trial, cfgColl, 0, "GLM", [], 1)
-                fit = psthResult[0] if isinstance(psthResult, list) else psthResult
-                gamma0 = np.asarray(fit.getHistCoeffs(0)[0], dtype=float).reshape(-1)
-                gamma0 = np.where(np.isnan(gamma0), -5.0, gamma0)
-            except Exception:
-                numHist = len(windowTimes) - 1
-                gamma0 = np.full(numHist, -5.0, dtype=float)
-        else:
-            gamma0 = np.array([], dtype=float)
-
-        # Estimate initial Q0
-        Q0 = self.estimateVarianceAcrossTrials(numBasis, windowTimes, numVarEstIter, fitType)
-        Q0_diag = np.diag(Q0)
-        zero_mask = Q0_diag == 0
-        if np.any(zero_mask):
-            # Jitter only the zero entries, leaving well-estimated variances
-            # untouched.  Uses default_rng (modern NumPy RNG, reproducible
-            # when caller passes a seeded generator).
-            _rng = rng if rng is not None else np.random.default_rng()
-            jitter = 0.001 * _rng.random(int(zero_mask.sum()))
-            Q0_diag = Q0_diag.astype(float, copy=True)
-            Q0_diag[zero_mask] = jitter
-
+        dN, delta, x0, gamma0, Q0_diag = self._ssglm_start(numBasis, windowTimes, numVarEstIter, fitType, rng)
         A = np.eye(numBasis)
 
         # Build history matrices
         HkAll = DecodingAlgorithms._ssglm_build_history(dN, windowTimes, delta)
 
         # Run EM
-        xK, WK, Wku, Qhat, gammahat, logll, _, _, nIter, _ = DecodingAlgorithms.PPSS_EM(
+        xK, WK, Wku, Qhat, gammahat, logll, *_, x0 = DecodingAlgorithms._ssglm_em(
             A, Q0_diag, x0, dN, fitType, delta, gamma0, windowTimes, numBasis, HkAll
         )
 
@@ -1717,47 +1672,7 @@ class SpikeTrainCollection:
             basisWidth = 0.02
             numBasis = max(1, int((self.maxTime - self.minTime) / basisWidth))
 
-        dN = self.dataToMatrix().T
-        dN = np.clip(dN, 0, 1)
-
-        delta = 1.0 / float(self.sampleRate)
-        basisWidth = (float(self.maxTime) - float(self.minTime)) / float(numBasis)
-
-        x0 = self._psth_glm_coeffs(basisWidth, windowTimes, fitType)
-        if x0.size < numBasis:
-            x0 = np.concatenate([x0, np.zeros(numBasis - x0.size)])
-        elif x0.size > numBasis:
-            x0 = x0[:numBasis]
-
-        if windowTimes is not None and len(windowTimes) > 1:
-            try:
-                from .analysis import Analysis
-                basis = self.generateUnitImpulseBasis(basisWidth, float(self.minTime), float(self.maxTime), float(self.sampleRate))
-                trial = Trial(SpikeTrainCollection([t.nstCopy() for t in self.nstrain]), CovariateCollection([basis]))
-                hist_arr = np.asarray(windowTimes, dtype=float).reshape(-1)
-                label_sel = [[basis.name, *list(basis.dataLabels)]]
-                cfg = TrialConfig(label_sel, float(self.sampleRate), hist_arr, [])
-                cfg.setName("GLM-PSTH+Hist")
-                cfgColl = ConfigCollection([cfg])
-                psthResult = Analysis.RunAnalysisForAllNeurons(trial, cfgColl, 0, "GLM", [], 1)
-                fit = psthResult[0] if isinstance(psthResult, list) else psthResult
-                gamma0 = np.asarray(fit.getHistCoeffs(0)[0], dtype=float).reshape(-1)
-                gamma0 = np.where(np.isnan(gamma0), -5.0, gamma0)
-            except Exception:
-                numHist = len(windowTimes) - 1
-                gamma0 = np.full(numHist, -5.0, dtype=float)
-        else:
-            gamma0 = np.array([], dtype=float)
-
-        Q0 = self.estimateVarianceAcrossTrials(numBasis, windowTimes, numVarEstIter, fitType)
-        Q0_diag = np.diag(Q0)
-        zero_mask = Q0_diag == 0
-        if np.any(zero_mask):
-            _rng = rng if rng is not None else np.random.default_rng()
-            jitter = 0.001 * _rng.random(int(zero_mask.sum()))
-            Q0_diag = Q0_diag.astype(float, copy=True)
-            Q0_diag[zero_mask] = jitter
-
+        dN, delta, x0, gamma0, Q0_diag = self._ssglm_start(numBasis, windowTimes, numVarEstIter, fitType, rng)
         A = np.eye(numBasis)
         neuronName = self.name if hasattr(self, 'name') else 'N01'
 
@@ -1765,31 +1680,83 @@ class SpikeTrainCollection:
             A, Q0_diag, x0, dN, fitType, delta, gamma0, windowTimes, numBasis, neuronName
         )
 
-    def _psth_glm_coeffs(
-        self,
-        basisWidth: float,
-        windowTimes=None,
-        fitType: str = "poisson",
-    ) -> np.ndarray:
-        from .analysis import Analysis
+    def _ssglm_start(self, numBasis, windowTimes, numVarEstIter, fitType, rng):
+        """Spikes and start values for EM, as MATLAB ``nstColl.ssglm`` sets them.
 
-        basis = self.generateUnitImpulseBasis(float(basisWidth), float(self.minTime), float(self.maxTime), float(self.sampleRate))
-        trial = Trial(SpikeTrainCollection([train.nstCopy() for train in self.nstrain]), CovariateCollection([basis]))
-        hist = [] if windowTimes is None else np.asarray(windowTimes, dtype=float).reshape(-1)
+        The states before trial 1 and the history coefficients come from one PSTH
+        model of all trials, the variances from ``estimateVarianceAcrossTrials``.
+        """
+        dN = np.clip(self.dataToMatrix().T, 0, 1)  # trials x time bins
+        delta = 1.0 / float(self.sampleRate)
+        basisWidth = (float(self.maxTime) - float(self.minTime)) / float(numBasis)
+
+        x0, gamma0 = self._psth_glm_coeffs(basisWidth, windowTimes, fitType)
+        x0 = np.concatenate([x0, np.zeros(max(numBasis - x0.size, 0))])[:numBasis]
+        gamma0 = np.where(np.isnan(gamma0), -5.0, gamma0)
+
+        Q0 = np.diag(self.estimateVarianceAcrossTrials(numBasis, windowTimes, numVarEstIter, fitType)).copy()
+        zero_mask = Q0 == 0
+        if np.any(zero_mask):
+            # Jitter only the zero entries, leaving well-estimated variances
+            # untouched.  Reproducible when the caller passes a seeded generator.
+            _rng = rng if rng is not None else np.random.default_rng()
+            Q0[zero_mask] = 0.001 * _rng.random(int(zero_mask.sum()))
+        return dN, delta, x0, gamma0, Q0
+
+    def _fit_pooled_psth(self, basisWidth, history=None, fitType="poisson", minTime=None, maxTime=None,
+                         sampleRate=None):
+        """Fit one PSTH model to all trials together.
+
+        MATLAB does this with ``Analysis.RunAnalysisForAllNeurons(..., batchMode=1)``.
+        In Python that function ignores ``batchMode`` and fits each trial alone, so
+        the design matrices and spikes of the trials are stacked here.
+        Returns ``basis, trial, configs, algorithm, X, fit``.
+        """
+        from .glm import _MATLAB_GLMFIT_POISSON_ETA_BOUND, fit_binomial_glm, fit_poisson_glm
+
+        basis = self.generateUnitImpulseBasis(
+            float(basisWidth),
+            float(self.minTime if minTime is None else minTime),
+            float(self.maxTime if maxTime is None else maxTime),
+            float(self.sampleRate if sampleRate is None else sampleRate),
+        )
+        trial = Trial(
+            SpikeTrainCollection([train.nstCopy() for train in self.nstrain]),
+            CovariateCollection([basis]),
+        )
+        hist = [] if history is None else np.asarray(history, dtype=float).reshape(-1)
         label_select = [[basis.name, *list(basis.dataLabels)]]
         cfg = TrialConfig(label_select, float(self.sampleRate), hist, [])
         cfg.setName("GLM-PSTH+Hist" if np.asarray(hist).size else "GLM-PSTH")
         cfgColl = ConfigCollection([cfg])
         algorithm = "GLM" if str(fitType or "poisson").lower() == "poisson" else "BNLRCG"
-        psth_result = Analysis.RunAnalysisForAllNeurons(trial, cfgColl, 0, algorithm, [], 1)
-        fit = psth_result[0] if isinstance(psth_result, list) else psth_result
-        coeffs = fit._rawCoeffs(0)  # 0-based: single-config analysis yields one fit at index 0 (MATLAB port used 1)
-        numBasis = basis.dimension
-        if coeffs.size < numBasis:
-            padded = np.zeros(numBasis, dtype=float)
-            padded[: coeffs.size] = coeffs
-            return padded
-        return coeffs[:numBasis]
+
+        cfgColl.setConfig(trial, 0)
+        stacked_x: list[np.ndarray] = []
+        stacked_y: list[np.ndarray] = []
+        for idx in range(trial.nspikeColl.num_spike_trains):
+            x_i = np.asarray(trial.getDesignMatrix(idx), dtype=float)
+            y_i = np.asarray(trial.getSpikeVector(idx), dtype=float).reshape(-1)
+            n_obs = min(x_i.shape[0], y_i.shape[0])
+            stacked_x.append(x_i[:n_obs])
+            stacked_y.append(y_i[:n_obs])
+        X = np.vstack(stacked_x)
+        y = np.concatenate(stacked_y)
+
+        if algorithm == "GLM":
+            # eta_bound: MATLAB glmfit's own 'log'-link bound (stattestlink.m),
+            # matching Analysis.GLMFit's fix for the same reason (see
+            # parity/matlab_defects.yml glmfit-ilink-eta-bound-too-tight).
+            fit = fit_poisson_glm(X, y, include_intercept=False, eta_bound=_MATLAB_GLMFIT_POISSON_ETA_BOUND)
+        else:
+            fit = fit_binomial_glm(X, y, include_intercept=False)
+        return basis, trial, cfgColl, algorithm, X, fit
+
+    def _psth_glm_coeffs(self, basisWidth, windowTimes=None, fitType="poisson") -> tuple[np.ndarray, np.ndarray]:
+        """Coefficients of the basis functions and of the spike history, from all trials together."""
+        basis, *_, fit = self._fit_pooled_psth(basisWidth, windowTimes, fitType)
+        coeffs = np.asarray(fit.coefficients, dtype=float).reshape(-1)
+        return coeffs[: basis.dimension], coeffs[basis.dimension :]
 
     def psthGLM(self, basisWidth: float | None = None, history=None, fitType: str = "poisson",
                 selectorArray=None, minTime=None, maxTime=None, sampleRate=None,
@@ -1822,62 +1789,21 @@ class SpikeTrainCollection:
         windowTimes = history  # use unified name internally
         from .analysis import Analysis
         from .confidence_interval import ConfidenceInterval
-        from .glm import _MATLAB_GLMFIT_POISSON_ETA_BOUND, fit_poisson_glm
 
-        # minTime/maxTime/sampleRate fall back to the collection's values;
         # selectorArray is accepted for MATLAB signature parity but unused.
-        _sr = float(sampleRate) if sampleRate is not None else float(self.sampleRate)
-        _minT = float(minTime) if minTime is not None else float(self.minTime)
-        _maxT = float(maxTime) if maxTime is not None else float(self.maxTime)
-        basis = self.generateUnitImpulseBasis(
-            float(basisWidth), _minT, _maxT, _sr
-        )
-        trial = Trial(
-            SpikeTrainCollection([train.nstCopy() for train in self.nstrain]),
-            CovariateCollection([basis]),
+        basis, trial, cfgColl, algorithm, X, glm_res = self._fit_pooled_psth(
+            basisWidth, windowTimes, fitType, minTime, maxTime, sampleRate
         )
         hist = [] if windowTimes is None else np.asarray(windowTimes, dtype=float).reshape(-1)
-        label_select = [[basis.name, *list(basis.dataLabels)]]
-        cfg = TrialConfig(label_select, float(self.sampleRate), hist, [])
-        cfg.setName("GLM-PSTH+Hist" if np.asarray(hist).size else "GLM-PSTH")
-        cfgColl = ConfigCollection([cfg])
-        algorithm = "GLM" if str(fitType or "poisson").lower() == "poisson" else "BNLRCG"
-
-        # ---- Matlab batchMode=1: concatenate Y and X across ALL trials ----
-        # Matlab nstColl.psthGLM (line 1003-1004) calls
-        #   RunAnalysisForAllNeurons(trial, cfgColl, 0, Algorithm, [], 1)
-        # with batchMode=1, which pools all trials of the same neuron into
-        # a single GLM fit.  Python's RunAnalysisForAllNeurons previously
-        # ignored batchMode, fitting each trial separately — producing
-        # single-trial coefficients instead of across-trial pooled ones.
-        cfgColl.setConfig(trial, 0)
-        stacked_x: list[np.ndarray] = []
-        stacked_y: list[np.ndarray] = []
-        for idx in range(trial.nspikeColl.num_spike_trains):
-            x_i = np.asarray(trial.getDesignMatrix(idx), dtype=float)
-            y_i = np.asarray(trial.getSpikeVector(idx), dtype=float).reshape(-1)
-            n_obs = min(x_i.shape[0], y_i.shape[0])
-            stacked_x.append(x_i[:n_obs])
-            stacked_y.append(y_i[:n_obs])
-        X = np.vstack(stacked_x)
-        y = np.concatenate(stacked_y)
 
         if algorithm == "GLM":
-            # eta_bound: MATLAB glmfit's own 'log'-link bound (stattestlink.m),
-            # matching Analysis.GLMFit's fix for the same reason (see
-            # parity/matlab_defects.yml glmfit-ilink-eta-bound-too-tight).
             # The Fisher-information weight below uses the raw (unclipped)
             # exp(X*b), as MATLAB's Analysis.GLMFit's own `data` does, not
             # fit_poisson_glm.predict_rate's Python-only +-20 default.
-            glm_res = fit_poisson_glm(
-                X, y, include_intercept=False, eta_bound=_MATLAB_GLMFIT_POISSON_ETA_BOUND,
-            )
             raw_coeffs = np.asarray(glm_res.coefficients, dtype=float).reshape(-1)
             lambda_hat = np.exp(X @ raw_coeffs)
             W = np.maximum(lambda_hat, 1e-12)
         else:
-            from .glm import fit_binomial_glm
-            glm_res = fit_binomial_glm(X, y, include_intercept=False)
             raw_coeffs = np.asarray(glm_res.coefficients, dtype=float).reshape(-1)
             lambda_hat = np.clip(glm_res.predict_probability(X), 1e-12, 1.0 - 1e-9)
             W = lambda_hat * (1.0 - lambda_hat)
@@ -2155,7 +2081,7 @@ class SpikeTrainCollection:
             subset.resample(1.0 / delta)
             subset.setMaxTime(maxTime)
             subset.setMinTime(minTime)
-            coeffs[:, col] = subset._psth_glm_coeffs(basisWidth, windowTimes, fitType)
+            coeffs[:, col] = subset._psth_glm_coeffs(basisWidth, windowTimes, fitType)[0]
             col += 1
 
         for i in range(numRealizations - 1, numRealizations - halfIters - 1, -1):
@@ -2165,37 +2091,25 @@ class SpikeTrainCollection:
             subset.resample(1.0 / delta)
             subset.setMaxTime(maxTime)
             subset.setMinTime(minTime)
-            coeffs[:, col] = subset._psth_glm_coeffs(basisWidth, windowTimes, fitType)
+            coeffs[:, col] = subset._psth_glm_coeffs(basisWidth, windowTimes, fitType)[0]
             col += 1
 
-        # Drop unfilled (0) columns AND degenerate empty-bin fits: a unit-impulse
-        # basis bin with no spikes in a subset is unidentified and the inner GLM
-        # floors its coeff to a large-negative value (~ -120). |log-rate| > 30 is
-        # non-physical (rate < 3e-11 Hz); including it inflates Q and blows up EM.
+        # Drop degenerate empty-bin fits: a unit-impulse basis bin with no spikes in
+        # a subset is unidentified and the inner GLM floors its coeff to a
+        # large-negative value (~ -120). |log-rate| > 30 is non-physical (rate <
+        # 3e-11 Hz); including it inflates Q and blows up EM. Each basis function
+        # keeps its own number of values, as in MATLAB.
         _SENTINEL = 30.0
-        coeff_rows = [row[(row != 0) & (np.abs(row) < _SENTINEL)] for row in coeffs]
-        max_width = max((row.size for row in coeff_rows), default=0)
-        if max_width == 0:
-            return np.zeros((numBasis, numBasis), dtype=float)
-        coeffsTemp = np.full((numBasis, max_width), np.nan, dtype=float)
-        for idx, row in enumerate(coeff_rows):
-            coeffsTemp[idx, : row.size] = row
-
         nTerms = 4
         filt_num = np.ones(nTerms, dtype=float) / float(nTerms)
-        coeffsTemp[np.isnan(coeffsTemp)] = 0.0
-        if coeffsTemp.T.shape[0] > 3 * nTerms:
-            from scipy.signal import filtfilt  # lazy: avoid scipy on import
-            fcoeffs = filtfilt(filt_num, [1.0], coeffsTemp.T, axis=0).T
-        else:
-            fcoeffs = coeffsTemp
-
-        diffs = np.diff(fcoeffs, axis=1)
-        if diffs.shape[1] <= 1:  # var of one value is 0, as in MATLAB
-            varEst = np.zeros(numBasis, dtype=float)
-        else:
-            with np.errstate(invalid="ignore", divide="ignore"):
-                varEst = np.nanvar(diffs, axis=1, ddof=1)
+        varEst = np.zeros(numBasis, dtype=float)
+        for r, row in enumerate(coeffs[:, :col]):
+            valid = row[(row != 0) & (np.abs(row) < _SENTINEL)]
+            if valid.size > 3 * nTerms:
+                from scipy.signal import filtfilt  # lazy: avoid scipy on import
+                valid = filtfilt(filt_num, [1.0], valid)
+            if valid.size > 2:  # var of one value is 0, as in MATLAB
+                varEst[r] = np.var(np.diff(valid), ddof=1)
         return np.diag(varEst)
 
     def getSpikeTimes(self, minTime: float | None = None, maxTime: float | None = None) -> list[np.ndarray]:

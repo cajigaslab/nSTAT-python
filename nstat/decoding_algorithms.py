@@ -3090,7 +3090,7 @@ class DecodingAlgorithms:
         ----------
         A : (R, R) state transition matrix (typically identity for random walk)
         Q0 : (R,) initial state noise variance
-        x0 : (R,) initial state coefficients
+        x0 : (R,) start value of the state before trial 1
         dN : (K, N) binary spike observations (K trials, N time bins)
         fitType : 'poisson' or 'binomial'
         delta : time bin width in seconds
@@ -3150,14 +3150,13 @@ class DecodingAlgorithms:
 
         while not stoppingCriteria and cnt < maxIter:
             # Forward EM
-            xK, WK, Wku, Qnew, gnew, ll, _, _, _, negLL = DecodingAlgorithms.PPSS_EM(
+            xK, WK, Wku, Qnew, gnew, ll, _, _, _, negLL, x0_pass = DecodingAlgorithms._ssglm_em(
                 A, Qhat_cur, xK0, dN, fitType, delta, gammahat_cur, windowTimes, numBasis, HkAll
             )
-            x0_pass = xK0
 
             if not negLL:
                 # Backward EM (reversed trial order)
-                xKR, _, _, QnewR, gnewR, _, _, _, _, negLLR = DecodingAlgorithms.PPSS_EM(
+                xKR, _, _, QnewR, gnewR, _, _, _, _, negLLR, _ = DecodingAlgorithms._ssglm_em(
                     A, Qnew, xK[:, -1], np.flipud(dN), fitType, delta, gnew, windowTimes, numBasis, HkAllR
                 )
 
@@ -3165,7 +3164,7 @@ class DecodingAlgorithms:
                     # Forward EM again with backward-updated parameters
                     # Matlab: PPSS_EM(A, QhatR(:,cnt+1), xKR(:,end), dN, ...)
                     # Use backward EM's final state as initial state for forward pass
-                    xK2, WK2, Wku2, Qnew2, gnew2, ll2, _, _, _, negLL2 = DecodingAlgorithms.PPSS_EM(
+                    xK2, WK2, Wku2, Qnew2, gnew2, ll2, _, _, _, negLL2, x02 = DecodingAlgorithms._ssglm_em(
                         A, QnewR, xKR[:, -1], dN, fitType, delta, gnewR,
                         windowTimes, numBasis, HkAll
                     )
@@ -3177,7 +3176,7 @@ class DecodingAlgorithms:
                         Qnew = Qnew2
                         gnew = gnew2
                         ll = ll2
-                        x0_pass = xKR[:, -1]
+                        x0_pass = x02
 
             Qhat_cur = Qnew
             gammahat_cur = gnew
@@ -3259,7 +3258,9 @@ class DecodingAlgorithms:
     def PPSS_EM(A, Q0, x0, dN, fitType, delta, gamma0, windowTimes, numBasis, HkAll):
         """Inner EM loop for state-space GLM.
 
-        The loop ends when the parameters settle, when the log-likelihood
+        EM estimates the variances between trials, the history coefficients and
+        the state before trial 1 (Czanner et al. 2008: Sigma, gamma, theta_0).
+        The loop ends when they settle, when the log-likelihood
         changes by less than ``llTol``, or after ``_EM_MAX_ITER`` steps.  It
         returns the step with the highest log-likelihood of the observed spikes
         (Czanner et al. 2008, Eqs. A6-A7).  The E-step is approximate, so that
@@ -3269,7 +3270,7 @@ class DecodingAlgorithms:
         ----------
         A : (R, R) state transition
         Q0 : (R,) initial state noise variance
-        x0 : (R,) initial state
+        x0 : (R,) start value of the state before trial 1
         dN : (K, N) observations
         fitType : 'poisson' or 'binomial'
         delta : time bin width
@@ -3286,6 +3287,13 @@ class DecodingAlgorithms:
         nIter : number of EM steps; ``_EM_MAX_ITER`` means the limit was reached
         negLL : True if the log-likelihood fell after the returned step
         """
+        return DecodingAlgorithms._ssglm_em(
+            A, Q0, x0, dN, fitType, delta, gamma0, windowTimes, numBasis, HkAll
+        )[:10]
+
+    @staticmethod
+    def _ssglm_em(A, Q0, x0, dN, fitType, delta, gamma0, windowTimes, numBasis, HkAll):
+        """The outputs of ``PPSS_EM``, then the state before trial 1 of the returned step."""
         if numBasis is None:
             numBasis = 20
         if delta is None or delta == 0:
@@ -3298,23 +3306,32 @@ class DecodingAlgorithms:
 
         gamma0_vec = np.asarray(gamma0, dtype=float).reshape(-1) if gamma0 is not None else np.array([], dtype=float)
 
-        x0hat = np.asarray(x0, dtype=float).reshape(-1)
+        A_mat = np.asarray(A, dtype=float)
+        if A_mat.ndim < 2:
+            A_mat = np.eye(numBasis, dtype=float) * A_mat
         QhatAll = [Q0_vec]
         gammahatAll = [gamma0_vec]
+        x0All = [np.asarray(x0, dtype=float).reshape(-1)]
         best = None  # (index, xK, WK, Wku) of the step with the highest likelihood
         bestLL = -np.inf
         lastLL = -np.inf
         cnt = 0
 
         while cnt < _EM_MAX_ITER:
-            Q_cur, gamma_cur = QhatAll[cnt], gammahatAll[cnt]
+            Q_cur, gamma_cur, x0_cur = QhatAll[cnt], gammahatAll[cnt], x0All[cnt]
             xK_cur, WK_cur, Wku_cur, expectedLL, SumXkTerms, _ = DecodingAlgorithms.PPSS_EStep(
-                A, Q_cur, x0hat, dN, HkAll, fitType, delta, gamma_cur, numBasis
+                A_mat, Q_cur, x0_cur, dN, HkAll, fitType, delta, gamma_cur, numBasis
             )
             ll = _ssglm_observed_logll(expectedLL, WK_cur, Wku_cur)
             if best is None or ll > bestLL:
                 best, bestLL = (cnt, xK_cur, WK_cur, Wku_cur), ll
 
+            # M-step for the state before trial 1: the one from which trial 1 needs no
+            # step.  The sum of squared steps, from which Q follows, changes with it.
+            x0_new = np.linalg.pinv(A_mat) @ xK_cur[:, 0]
+            first_old, first_new = (xK_cur[:, 0] - A_mat @ x for x in (x0_cur, x0_new))
+            SumXkTerms = SumXkTerms - np.outer(first_old, first_old) + np.outer(first_new, first_new)
+            x0All.append(x0_new)
             Q_new, gamma_new = DecodingAlgorithms.PPSS_MStep(
                 dN, HkAll, fitType, xK_cur, WK_cur, gamma_cur, delta, SumXkTerms, windowTimes
             )
@@ -3323,8 +3340,8 @@ class DecodingAlgorithms:
             cnt += 1
 
             sd_new, sd_cur = (np.sqrt(np.maximum(q, 1e-30)) for q in (QhatAll[-1], Q_cur))
-            change = np.concatenate([np.abs(sd_new - sd_cur), np.abs(gammahatAll[-1] - gamma_cur)])
-            size = np.concatenate([sd_cur, np.maximum(np.abs(gamma_cur), 1e-30)])
+            change = np.abs(np.concatenate([sd_new - sd_cur, gammahatAll[-1] - gamma_cur, x0_new - x0_cur]))
+            size = np.maximum(np.abs(np.concatenate([sd_cur, gamma_cur, x0_cur])), 1e-30)
             settled = change.max() < _EM_TOL_ABS and (change / size).max() < _EM_TOL_REL
             if settled or abs(ll - lastLL) < _EM_LL_TOL:
                 break
@@ -3336,7 +3353,8 @@ class DecodingAlgorithms:
         negLL = index < cnt - 1  # the likelihood fell after the returned step
         QhatAll, gammahatAll = np.column_stack(QhatAll), np.vstack(gammahatAll)
 
-        return xKFinal, WKFinal, WkuFinal, QhatFinal, gammahatFinal, logllFinal, QhatAll, gammahatAll, nIter, negLL
+        return (xKFinal, WKFinal, WkuFinal, QhatFinal, gammahatFinal, logllFinal, QhatAll, gammahatAll, nIter,
+                negLL, x0All[index])
 
     @staticmethod
     def PPSS_EStep(A, Q, x0, dN, HkAll, fitType, delta, gamma, numBasis):
@@ -3576,6 +3594,11 @@ class DecodingAlgorithms:
 
         # Newton-Raphson for gamma (history coefficients)
         if windowTimes is not None and len(windowTimes) > 0 and J > 0 and np.any(gamma_new != 0):
+            # A window that never holds a spike (refractory period) has its optimum
+            # at -inf. Its coefficient gets the value of the clamp below at once.
+            free = np.sum([Hk.T @ row for Hk, row in zip(HkAll, dN, strict=True)], axis=0) > 0
+            free |= np.sum([Hk.sum(axis=0) for Hk in HkAll], axis=0) == 0
+            gamma_new[~free] = -1e1
             for _ in range(300):
                 gradQ = np.zeros(J, dtype=float)
                 infoQ = np.zeros((J, J), dtype=float)
@@ -3587,8 +3610,9 @@ class DecodingAlgorithms:
                     gradQ += grad_k
                     infoQ += info_k
 
+                step = np.zeros(J, dtype=float)
                 try:
-                    step = np.linalg.pinv(infoQ) @ gradQ
+                    step[free] = np.linalg.pinv(infoQ[np.ix_(free, free)]) @ gradQ[free]
                 except np.linalg.LinAlgError:
                     break
                 largest = float(np.max(np.abs(step)))
@@ -3676,11 +3700,13 @@ class DecodingAlgorithms:
                 [basisMat, np.zeros((N - basisMat.shape[0], basisMat.shape[1]))]
             )
 
-        # Standard errors from information matrix
+        # Standard errors from information matrix.  NaN where the information is not
+        # positive: a variance whose likelihood is highest at zero has no such error.
         try:
-            SE = np.sqrt(np.abs(np.diag(np.linalg.inv(informationMatrix))))
+            variance = np.diag(np.linalg.inv(informationMatrix))
         except np.linalg.LinAlgError:
-            SE = np.zeros(informationMatrix.shape[0], dtype=float)
+            variance = np.full(informationMatrix.shape[0], np.nan)
+        SE = np.sqrt(np.where(variance > 0, variance, np.nan))
 
         # Build per-trial standard errors
         xKbeta = xK.T.reshape(-1)  # (K*R,)
