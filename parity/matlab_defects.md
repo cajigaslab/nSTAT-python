@@ -1533,6 +1533,22 @@ Schema for each entry:
 
 ---
 
+### Bug (upstream MATLAB): Long recordings, and recordings at 30 or 60 Hz: the spikes were paired with covariates from another time
+
+- **MATLAB location:** `nspikeTrain.m` `getSigRep`, `Analysis.m` `GLMFit` (read at `cajigaslab/nSTAT@d03a848`)
+- **Defect class:** Bug (upstream MATLAB)
+- **MATLAB behavior:** `getSigRep` rounds the bin width to `2*ceil(log10(1/binwidth))` digits before it counts the bins (since April 2017), and allows `maxBinsSigRep = 1e6` bins at most: where there are more, it widens the bins (since v1.4.0, February 2026). The covariates keep their own samples. `GLMFit` then cuts the longer of the two to the length of the shorter one.
+- **Correct behavior:** One bin for each sample of the covariates, at the same time.
+- **Python implementation:**
+  - With more than 1e6 samples (1000 s at 1 kHz), bin `k` of the spikes and sample `k` of the covariates are at different times, and the GLM fits the spikes to covariates from another moment. Simulated recording of 1100 s at 1 kHz, true effect 1: 0.01. `helpfiles/AnalysisExamples2.m` (1378 s at 1 kHz) compares the toolbox with a plain `glmfit`: the published difference, 0.01 to 0.02 in each slope until February 2026, is 0.36 to 6.3 since then.
+  - Without that limit the rounding has the same effect, more slowly: 30 Hz gives a bin width of 0.0333 s, one bin too many every 33 s, and 1.4 s of difference at the end of the place cell recordings of paper Example 4 (true effect 1, period 3 s, 1400 s: 0.06). 60, 300 and 512 Hz are rounded as well; 100, 200, 500 and 1000 Hz are not.
+  - Fixed in `nstat/_spike_train_impl.py` `_build_sigrep`: the bins are counted with the width that the caller asked for, and without a limit. `getLStatistic` keeps the limit, as in MATLAB. `Analysis.GLMFit` refuses a spike vector and a design matrix that differ by more than one sample. `AnalysisExamples2` now gives the difference that MATLAB published until February 2026, to four digits. Tests: `tests/test_sigrep_alignment.py`.
+- **Fixture impact:** none. All recordings in the fixtures are short, at rates that are not rounded
+- **Discovered:** notebook AnalysisExamples2 / 2027-01-02
+- **Upstream status:** not-fixed-upstream
+
+---
+
 ## Reviewer checklist for parity-affecting PRs
 
 - [ ] Every modified gold fixture has a defects-ledger entry

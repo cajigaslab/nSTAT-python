@@ -702,6 +702,14 @@ class Analysis:
             # boundary values, causing small but systematic deviance offsets.
             y = np.asarray(tObj.getSpikeVector(index), dtype=float).reshape(-1)
 
+            # Rounding at the end of the trial can make one sample of difference.
+            # More means two time grids: cutting to the shorter length would
+            # pair the spikes with covariates from another time.
+            if abs(x.shape[0] - y.shape[0]) > 1:
+                raise ValueError(
+                    f"The spikes of neuron {index} have {y.shape[0]} bins and its covariates have {x.shape[0]} samples; "
+                    "they are not on the same time grid."
+                )
             n_obs = min(x.shape[0], y.shape[0], lambda_time.shape[0])
             x = x[:n_obs, :]
             y = y[:n_obs]
