@@ -140,3 +140,21 @@ def test_a_coefficient_without_data_does_not_hide_the_others() -> None:
     assert len(ax.get_xticks()) == len(labels)
     assert np.ptp(ax.get_ylim()) < 10
     plt.close("all")
+
+
+def test_goodness_of_fit_covers_all_trials_of_a_fit() -> None:
+    trials, bins = 4, 1001
+    spikes = SPIKES[: trials * bins].reshape(trials, bins)
+    trains = [nspikeTrain(TIME[:bins][row], "1", 1 / DT, 0.0, 1.0, makePlots=-1) for row in spikes]
+    joined = nspikeTrain(TIME[: trials * bins][spikes.reshape(-1)], "1", 1 / DT, 0.0, trials * bins * DT, makePlots=-1)
+    rate = Covariate(TIME[: trials * bins], np.full(trials * bins, spikes.mean() / DT), "rate", "time", "s", "Hz", ["1"])
+
+    def results(train):
+        fit = FitResult(train, [["mu"]], [0], [], [], rate, [np.zeros(1)], [0.0], [None], [0.0], [0.0], [0.0], ConfigColl(CONFIGS[:1]), [], [], "poisson")
+        np.random.seed(0)
+        return fit.computeKSStats(0)["ks_stat"], fit.U.size, np.asarray(fit.computeFitResidual(0, windowSize=0.01).data)
+
+    (ks, intervals, residual), (ks_joined, intervals_joined, residual_joined) = results(trains), results(joined)
+    assert intervals == intervals_joined == spikes.sum() - 1
+    assert ks == pytest.approx(ks_joined, rel=1e-12)
+    np.testing.assert_allclose(residual, residual_joined, atol=1e-9)

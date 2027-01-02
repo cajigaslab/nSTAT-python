@@ -1127,20 +1127,8 @@ class FitResult:
         )
 
         delta = 1.0 / max(float(lambda_val.sampleRate), 1e-12)
-        # ``neuralSpikeTrain`` may be either a single train or a sequence
-        # (multi-trial fits).  Pick the canonical train consistently with
-        # other methods in this class (see lines 681–684).
-        if isinstance(self.neuralSpikeTrain, nspikeTrain):
-            _train = self.neuralSpikeTrain
-        elif isinstance(self.neuralSpikeTrain, Sequence) and len(self.neuralSpikeTrain) > 0:
-            _train = self.neuralSpikeTrain[0]
-        else:
-            raise ValueError(
-                "FitResult.computeValLambda: neuralSpikeTrain is empty "
-                "or has an unexpected type"
-            )
         # The train of the fit covers the training window.
-        y = _train.getSigRep(delta, float(time_vec[0]), float(time_vec[-1])).dataToMatrix().reshape(-1)
+        y = self._primary_spike_train().getSigRep(delta, float(time_vec[0]), float(time_vec[-1])).dataToMatrix().reshape(-1)
         # Truncate or pad y to match validation lambda length
         n = min(y.size, lambda_data.shape[0])
         logLL_arr = np.zeros(self.numResults, dtype=float)
@@ -1224,10 +1212,19 @@ class FitResult:
         return time, rate
 
     def _primary_spike_train(self) -> nspikeTrain:
+        """Return the spike train that the rate describes.
+
+        The rate of a fit over several trials has the trials one after the
+        other, so their spike trains are joined in the same way, as in MATLAB.
+        """
         if isinstance(self.neuralSpikeTrain, nspikeTrain):
             return self.neuralSpikeTrain
         if isinstance(self.neuralSpikeTrain, Sequence) and self.neuralSpikeTrain:
-            return self.neuralSpikeTrain[0]
+            if len(self.neuralSpikeTrain) == 1:
+                return self.neuralSpikeTrain[0]
+            from .trial import SpikeTrainCollection
+
+            return SpikeTrainCollection(list(self.neuralSpikeTrain)).toSpikeTrain()
         raise TypeError("FitResult does not contain a MATLAB-style neural spike train")
 
     def _compute_diagnostics(self, fit_num: int = 0, *, dt_correction: int | None = None) -> dict[str, np.ndarray | float]:
