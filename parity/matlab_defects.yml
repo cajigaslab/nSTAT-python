@@ -2176,8 +2176,8 @@ entries:
     fit, and asserts `lambda_signal` equals raw `exp(25.0)`, not `exp(clip(25.0, -20, 20))`.  An earlier version
     of this test ran a real Newton-IRLS fit on a y~1e11 design and asserted against its output; that passed
     VACUOUSLY (Newton from `beta=0` diverges there -- `converged=False`, `b~1e11`, not the true MLE ~25.3 --
-    because MATLAB''s `glmfit` initializes from `startingVals(y)` and this port starts from `beta=0`
-    unconditionally, a gap this track does not close; see `nstat.glm.fit_poisson_glm`''s `eta_bound` docstring),
+    because MATLAB''s `glmfit` initializes from `startingVals(y)` and this port started from `beta=0`; since
+    corrected, see `glmfit-starting-values`),
     so BOTH sides of the comparison overflowed to the same `inf` and the assertion passed without proving
     anything.  Caught by a within-track review, not by any test run (`pytest` does not flag a passing assertion
     on two `inf`s), and replaced with the two tests above.'
@@ -2508,6 +2508,24 @@ entries:
   fixture_impact: 'none. `ksdiscrete_exactness.mat` did not show it: both of its intervals are infinite, with any bounds. The
     other fixtures switch the correction off'
   discovered: comparison with the MATLAB source / 2027-01-02
+  upstream_status: n/a
+- id: glmfit-starting-values
+  title: '`fit_poisson_glm` started at zero coefficients and could diverge'
+  defect_class: Python port defect (fixed)
+  matlab_location: '`glmfit.m` and its `startingVals` (MATLAB R2025b, `toolbox/stats/stats/glmfit.m`)'
+  matlab_behavior: >-
+    For the Poisson distribution the iterations begin with the means `mu = y + 0.25` and `eta = log(mu)`. The first step is
+    the weighted least-squares fit of `eta + (y - mu)/mu - offset`.
+  correct_behavior: As MATLAB.
+  python_implementation:
+  - 'The iterations began at zero coefficients, which means `mu = exp(offset)`. With `offset = log(bin width)` this is far
+    below the data, so the first Newton step is far too long. For the whisker data of paper Example 2, with the stimulus and
+    its velocity, the fit stopped after 120 steps with a log-likelihood of -8.1e11, `converged=False` and no warning. It now
+    converges in 8 steps, to -3776.4.'
+  - 'Fixed in `nstat/glm.py` `fit_poisson_glm`, which `Analysis.GLMFit` and `psthGLM` use as well. Fits that converged before
+    reach the same optimum. A negative count is refused now. Tests: `tests/test_glm_start.py`.'
+  fixture_impact: none
+  discovered: paper Example 2 / 2027-01-01
   upstream_status: n/a
 checklist: "## Reviewer checklist for parity-affecting PRs\n\n- [ ] Every modified\
   \ gold fixture has a defects-ledger entry\n- [ ] Every \"MATLAB does X but I changed\
