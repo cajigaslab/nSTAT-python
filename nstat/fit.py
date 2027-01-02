@@ -635,6 +635,15 @@ def _extract_standard_errors(stat: Any, size: int) -> np.ndarray:
     return out
 
 
+def _is_plotted(standard_errors: np.ndarray) -> np.ndarray:
+    """Coefficients to draw: MATLAB leaves out those with a standard error of 100 or more.
+
+    The data do not determine them (an example is a history window in which the
+    neuron never fired again), and their error bar would hide all the others.
+    """
+    return ~(np.asarray(standard_errors, dtype=float) >= 100.0)
+
+
 def _extract_significance_mask(stat: Any, coeffs: np.ndarray, standard_errors: np.ndarray) -> np.ndarray:
     pvalues = _extract_stat_component(stat, ("p", "p_values", "pvalues", "pValues"))
     if pvalues is not None:
@@ -1439,7 +1448,10 @@ class FitResult:
         return rate.reshape(np.asarray(newData[0] if isinstance(newData, list) else x[:, 0]).shape) if x.size else rate
 
     def computePlotParams(self, fit_num: int | None = None):
-        """Compute the aligned coefficient / SE / significance arrays for plotting."""
+        """Compute the aligned coefficient / SE / significance arrays for plotting.
+
+        Coefficients with a standard error of 100 or more are NaN, as in MATLAB.
+        """
         del fit_num
         if not self.uniqueCovLabels:
             self.mapCovLabelsToUniqueLabels()
@@ -1451,8 +1463,10 @@ class FitResult:
         for result_index in range(self.numResults):
             coeffs, labels, se = self.getCoeffsWithLabels(result_index)
             sig = _extract_significance_mask(self.stats[result_index] if result_index < len(self.stats) else None, coeffs, se)
-            for coeff_value, coeff_se, coeff_sig, label in zip(coeffs, se, sig, labels, strict=False):
-                if label not in self.uniqueCovLabels:
+            for coeff_value, coeff_se, coeff_sig, label, plotted in zip(
+                coeffs, se, sig, labels, _is_plotted(se), strict=False
+            ):
+                if label not in self.uniqueCovLabels or not plotted:
                     continue
                 row = self.uniqueCovLabels.index(label)
                 b_act[row, result_index] = coeff_value
@@ -1543,8 +1557,10 @@ class FitResult:
 
         Matches Matlab FitResult.plotCoeffs: when *fit_num* is ``None``
         (default) all fits are overlaid with per-fit colours, errorbar
-        plots with ±1 SE, and asterisks (*) above significant coefficients
-        (p < 0.05).  Includes a legend matching Matlab's lambda dataLabels.
+        plots with 95% intervals (±1.96 SE), and asterisks (*) above
+        significant coefficients (p < 0.05).  A coefficient with a standard
+        error of 100 or more is left out.  Includes a legend matching
+        Matlab's lambda dataLabels.
         """
         if fit_num is None:
             fit_nums = list(range(self.numResults))
@@ -1585,6 +1601,8 @@ class FitResult:
             sig = np.asarray(diag["coeff_sig"], dtype=float)
             fit_labels = list(np.asarray(diag["coeff_labels"], dtype=object))
             xpos = np.array([label_to_x[lbl] for lbl in fit_labels])
+            plotted = _is_plotted(se)
+            coeffs, se, sig, xpos = coeffs[plotted], se[plotted], sig[plotted], xpos[plotted]
             color = _SEQ_COLORS[i % len(_SEQ_COLORS)]
             valid_se = np.where(np.isfinite(se), se, 0.0)
             # MATLAB plots 95% CI = 1.96 * SE as error bars

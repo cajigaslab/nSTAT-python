@@ -35,8 +35,8 @@ CONFIGS = [
 ]
 
 
-def _fit(configs=CONFIGS, partition=(), **options) -> FitResult:
-    train = nspikeTrain(TIME[SPIKES], "1", 1 / DT, 0.0, TIME[-1], makePlots=-1)
+def _fit(configs=CONFIGS, partition=(), spikes=SPIKES, **options) -> FitResult:
+    train = nspikeTrain(TIME[spikes], "1", 1 / DT, 0.0, TIME[-1], makePlots=-1)
     covariates = [
         Covariate(TIME, np.ones(TIME.size), "Baseline", "time", "s", "", ["mu"]),
         Covariate(TIME, STIMULUS, "Stimulus", "time", "s", "mm", ["x"]),
@@ -120,4 +120,23 @@ def test_residual_is_drawn_over_windows_of_10_ms(options, window_s) -> None:
             np.testing.assert_allclose(np.diff(line.get_xdata()), window_s)
             np.testing.assert_array_equal(line.get_ydata(), residual.data[:, 0])
         np.testing.assert_allclose(ax.get_ylim(), [-limit, limit])
+    plt.close("all")
+
+
+def test_a_coefficient_without_data_does_not_hide_the_others() -> None:
+    never_in_a_row = SPIKES & ~np.concatenate([[False], SPIKES[:-1]])
+    history = TrialConfig(TERMS, 1 / DT, [0.0, 0.001, 0.003], name="history")
+    fit = _fit([CONFIGS[1], history], spikes=never_in_a_row)
+    values, labels, errors = fit.getCoeffsWithLabels(1)
+    first_window = labels.index("[0,0.001]")
+    assert errors[first_window] > 100
+
+    params = fit.computePlotParams()
+    rows = [params["xLabels"].index(label) for label in labels]
+    expected = np.where(np.arange(len(labels)) == first_window, np.nan, values)
+    np.testing.assert_array_equal(params["bAct"][rows, 1], expected)
+
+    ax = fit.plotCoeffs()
+    assert len(ax.get_xticks()) == len(labels)
+    assert np.ptp(ax.get_ylim()) < 10
     plt.close("all")
