@@ -852,10 +852,10 @@ class FitResult:
         self.indicesToUniqueLabels = []
         self.flatMask = np.zeros((len(self.uniqueCovLabels), max(len(self.covLabels), 1)), dtype=int)
         for fit_idx, labels in enumerate(self.covLabels):
-            indices = [self.uniqueCovLabels.index(label) + 1 for label in labels]
+            indices = [self.uniqueCovLabels.index(label) for label in labels]
             self.indicesToUniqueLabels.append(indices)
             if indices:
-                self.flatMask[np.asarray(indices, dtype=int) - 1, fit_idx] = 1
+                self.flatMask[indices, fit_idx] = 1
 
         self.numHist = list(numHist)
         self.histObjects = list(histObjects)
@@ -1090,7 +1090,7 @@ class FitResult:
         lambda_data = np.zeros((time_vec.size, self.numResults), dtype=float)
         for i in range(self.numResults):
             xval = self.XvalData[i] if i < len(self.XvalData) else self.XvalData[0]
-            lambda_data[:, i] = self.evalLambda(i + 1, xval)
+            lambda_data[:, i] = self.evalLambda(i, xval)
 
         lambda_val = Covariate(
             time_vec,
@@ -1134,10 +1134,10 @@ class FitResult:
         self.indicesToUniqueLabels = []
         self.flatMask = np.zeros((len(self.uniqueCovLabels), max(len(self.covLabels), 1)), dtype=int)
         for fit_idx, labels in enumerate(self.covLabels):
-            indices = [self.uniqueCovLabels.index(label) + 1 for label in labels]
+            indices = [self.uniqueCovLabels.index(label) for label in labels]
             self.indicesToUniqueLabels.append(indices)
             if indices:
-                self.flatMask[np.asarray(indices, dtype=int) - 1, fit_idx] = 1
+                self.flatMask[indices, fit_idx] = 1
         return self
 
     def getPlotParams(self):
@@ -1604,7 +1604,7 @@ class FitResult:
         # Add legend matching MATLAB: uses lambda dataLabels with NorthEast placement
         if errorbar_handles and lambda_labels:
             legend_labels = [
-                _format_coeff_label(lambda_labels[min(fn - 1, len(lambda_labels) - 1)])
+                _format_coeff_label(lambda_labels[min(fn, len(lambda_labels) - 1)])
                 for fn in fit_nums
             ]
             ax.legend(errorbar_handles, legend_labels, loc="upper right", fontsize=10)
@@ -2152,25 +2152,22 @@ class FitSummary:
         )
         return self.uniqueCovLabels
 
-    def getDiffAIC(self, idx: int = 1) -> np.ndarray:
+    def getDiffAIC(self, idx: int = 0) -> np.ndarray:
         """Return ΔAIC relative to config *idx* (0-based)."""
         if self.numResults > 1:
-            keep = [col for col in range(self.AIC.shape[1]) if col != (idx - 1)]
-            return self.AIC[:, keep] - self.AIC[:, [idx - 1]]
+            return np.delete(self.AIC - self.AIC[:, [idx]], idx, axis=1)
         return self.AIC.copy()
 
-    def getDiffBIC(self, idx: int = 1) -> np.ndarray:
+    def getDiffBIC(self, idx: int = 0) -> np.ndarray:
         """Return ΔBIC relative to config *idx* (0-based)."""
         if self.numResults > 1:
-            keep = [col for col in range(self.BIC.shape[1]) if col != (idx - 1)]
-            return self.BIC[:, keep] - self.BIC[:, [idx - 1]]
+            return np.delete(self.BIC - self.BIC[:, [idx]], idx, axis=1)
         return self.BIC.copy()
 
-    def getDifflogLL(self, idx: int = 1) -> np.ndarray:
+    def getDifflogLL(self, idx: int = 0) -> np.ndarray:
         """Return Δlog-likelihood relative to config *idx* (0-based)."""
         if self.numResults > 1:
-            keep = [col for col in range(self.logLL.shape[1]) if col != (idx - 1)]
-            return self.logLL[:, keep] - self.logLL[:, [idx - 1]]
+            return np.delete(self.logLL - self.logLL[:, [idx]], idx, axis=1)
         return self.logLL.copy()
 
     def binCoeffs(self, minVal=-12.0, maxVal=12.0, binSize=0.1):
@@ -2439,8 +2436,12 @@ class FitSummary:
         fig.tight_layout()
         return fig
 
-    def boxPlot(self, X, diffIndex: int = 1, h=None, dataLabels=None, **kwargs):
-        """General-purpose box-plot of *X* columns with fit-name labels."""
+    def boxPlot(self, X, diffIndex: int = 0, h=None, dataLabels=None, **kwargs):
+        """General-purpose box-plot of *X* columns with fit-name labels.
+
+        When *X* holds differences from config *diffIndex* (0-based), as
+        :meth:`getDiffAIC` returns them, the name of that config is left out.
+        """
         del kwargs
         ax = h if h is not None else plt.subplots(1, 1, figsize=(6.0, 3.5))[1]
         values = np.asarray(X, dtype=float)
@@ -2451,7 +2452,7 @@ class FitSummary:
         elif values.shape[1] == len(self.fitNames):
             labels = list(self.fitNames)
         elif values.shape[1] == max(len(self.fitNames) - 1, 1):
-            labels = [name for idx, name in enumerate(self.fitNames, start=1) if idx != diffIndex]
+            labels = [name for idx, name in enumerate(self.fitNames) if idx != diffIndex]
         else:
             labels = list(self.fitNames[: values.shape[1]])
         ax.boxplot(values, **{_MPL_TICK_LABELS_KEY: labels})

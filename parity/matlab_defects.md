@@ -1517,6 +1517,22 @@ Schema for each entry:
 
 ---
 
+### Python port defect (fixed): Ten selectors kept their MATLAB numbering in v0.5.0
+
+- **MATLAB location:** n/a (`nstat/core.py`, `nstat/signal.py`, `nstat/trial.py`, `nstat/fit.py`, `nstat/analysis.py`)
+- **Defect class:** Python port defect (fixed)
+- **MATLAB behavior:** n/a
+- **Correct behavior:** Since v0.5.0 every public selector counts from 0 (docs/proposals/2026-06-11-zero-based-indexing.md).
+- **Python implementation:**
+  - v0.5.0 missed places that still added or subtracted 1 inside, or still had 1 as the default for "the first". Some stopped with an IndexError: every analysis of a trial with a validation window (`FitResult.computeValLambda`), `Analysis.computeGrangerCausalityMatrix` on a new trial, `SignalObj.getSubSignalsWithinNStd`, the sum or difference of two covariates of which one has a confidence band, and `Trial.setEnsCovHist` for a single neuron.
+  - Others used the item next to the one that was asked for: `Signal.sub_signal`, `setPlotProps` and `clearPlotProps` with an index, the legend of `plotCoeffs`, `FitResSummary.getDiffAIC`, `getDiffBIC`, `getDifflogLL` and `boxPlot`, and the defaults of `Trial.getSpikeVector` and `getEnsembleNeuronCovariates`. On a trial with a covariate mask the signed Granger matrix was zero or took its signs from another neuron.
+  - Fixed. Tests: `tests/test_zero_based_selectors.py`. `tests/test_indexing_convention.py` now also refuses an offset of 1 in a selector and a selector that is 1 by default (HR5), which finds these places in v0.8.0.
+- **Fixture impact:** none
+- **Discovered:** comparison of v0.4.6 with v0.5.0 / 2027-01-02
+- **Upstream status:** n/a
+
+---
+
 ## Reviewer checklist for parity-affecting PRs
 
 - [ ] Every modified gold fixture has a defects-ledger entry

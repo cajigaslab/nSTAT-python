@@ -1313,7 +1313,7 @@ class Analysis:
         ):
             raise ValueError("Trial must define history or ensemble-history before computing Granger causality")
 
-        cov_mask = tObj.covMask
+        cov_mask = tObj.covarColl.getSelectorFromMasks()
         sample_rate = tObj.sampleRate
         ens_mask = np.asarray(tObj.ensCovMask, dtype=int) if np.asarray(tObj.ensCovMask).size else (
             np.ones((n_neurons, n_neurons), dtype=int) - np.eye(n_neurons, dtype=int)
@@ -1351,17 +1351,11 @@ class Analysis:
                 p_val = float(chi2.sf(deviance, dim_diff))
                 p_vals.append(p_val)
                 p_coords.append((neighbor, neuron_index))
-                # Matlab: extract only the specific neighbor's ensemble
-                # coefficients from the BASELINE model (fit 0) for the sign.
-                if np.any(np.asarray(fit.numHist, dtype=int) > 0):
-                    coeffs_all, labels_all, _ = fit.getCoeffsWithLabels(0)
-                    neighbor_prefix = f"{neighbor}:["
-                    neighbor_mask = np.array([str(lbl).startswith(neighbor_prefix) for lbl in labels_all], dtype=bool)
-                    neighbor_coeffs = coeffs_all[neighbor_mask] if np.any(neighbor_mask) else np.array([], dtype=float)
-                else:
-                    neighbor_coeffs = np.array([], dtype=float)
-                if neighbor_coeffs.size:
-                    phiMat[neighbor, neuron_index] = -float(np.sign(np.sum(neighbor_coeffs))) * gamma
+                # The sign is that of the sum of the neighbour's coefficients:
+                # the terms that only the full model (fit 0) has.
+                coeffs, labels, _ = fit.getCoeffsWithLabels(0)
+                excluded = ~np.isin(labels, fit.covLabels[1])
+                phiMat[neighbor, neuron_index] = -np.sign(np.sum(coeffs[excluded])) * gamma
 
         if p_vals:
             keep = _benjamini_hochberg(np.asarray(p_vals, dtype=float), alpha=max(alpha, 1e-6))

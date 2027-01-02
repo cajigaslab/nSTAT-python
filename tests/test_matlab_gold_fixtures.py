@@ -784,9 +784,9 @@ def test_fit_summary_matches_matlab_gold_fixture() -> None:
     np.testing.assert_allclose(summary.KSStats, np.asarray(payload["KSStats"], dtype=float), rtol=1e-8, atol=1e-10)
     np.testing.assert_allclose(summary.KSPvalues, np.asarray(payload["KSPvalues"], dtype=float), rtol=1e-8, atol=1e-10)
     np.testing.assert_allclose(summary.withinConfInt, np.asarray(payload["withinConfInt"], dtype=float), rtol=1e-8, atol=1e-10)
-    np.testing.assert_allclose(summary.getDiffAIC(1), np.asarray(payload["diffAIC"], dtype=float).reshape(summary.getDiffAIC(1).shape), rtol=1e-8, atol=1e-10)
-    np.testing.assert_allclose(summary.getDiffBIC(1), np.asarray(payload["diffBIC"], dtype=float).reshape(summary.getDiffBIC(1).shape), rtol=1e-8, atol=1e-10)
-    np.testing.assert_allclose(summary.getDifflogLL(1), np.asarray(payload["difflogLL"], dtype=float).reshape(summary.getDifflogLL(1).shape), rtol=1e-6, atol=1e-8)
+    np.testing.assert_allclose(summary.getDiffAIC(0), np.asarray(payload["diffAIC"], dtype=float).reshape(summary.getDiffAIC(0).shape), rtol=1e-8, atol=1e-10)
+    np.testing.assert_allclose(summary.getDiffBIC(0), np.asarray(payload["diffBIC"], dtype=float).reshape(summary.getDiffBIC(0).shape), rtol=1e-8, atol=1e-10)
+    np.testing.assert_allclose(summary.getDifflogLL(0), np.asarray(payload["difflogLL"], dtype=float).reshape(summary.getDifflogLL(0).shape), rtol=1e-6, atol=1e-8)
 
 
 def test_point_process_lambda_trace_matches_matlab_gold_fixture() -> None:

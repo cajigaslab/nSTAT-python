@@ -504,8 +504,7 @@ class SignalObj:
                 self.plotProps = props
             return
 
-        indices = _coerce_zero_based_indices([index], self.dimension)
-        target = indices[0] - 1
+        target = _coerce_zero_based_indices([index], self.dimension)[0]
         if not self.plotProps:
             self.plotProps = [None for _ in range(self.dimension)]
         if isinstance(plotProps, Sequence) and not isinstance(plotProps, str):
@@ -887,11 +886,11 @@ class SignalObj:
         return self._spawn(new_time, new_data)
 
     def clearPlotProps(self, index=None) -> None:
-        """Clear plot properties.  Matches Matlab ``clearPlotProps``."""
+        """Clear the plot properties of the dimensions at *index* (0-based), or all."""
         if index is None:
             index = list(range(self.dimension))
         else:
-            index = [i - 1 for i in np.atleast_1d(index)]
+            index = _coerce_zero_based_indices(index, self.dimension)
         for i in index:
             if i < len(self.plotProps):
                 self.plotProps[i] = None
@@ -1567,8 +1566,7 @@ class SignalObj:
         sig_index = np.flatnonzero(above_min & below_max)
         if sig_index.size == 0:
             return self.copySignal(), sig_index
-        # 0-based indices for getSubSignal
-        return self.getSubSignal((sig_index + 1).tolist()), sig_index
+        return self.getSubSignal(sig_index.tolist()), sig_index
 
     # ------------------------------------------------------------------
     # Variability plots (match Matlab SignalObj)
@@ -2221,11 +2219,11 @@ class Covariate(SignalObj):
         covOut = super().__add__(other)
         if isinstance(other, Covariate):
             if self.isConfIntervalSet() and not other.isConfIntervalSet():
-                covOut.setConfInterval([self.ci[index] + other.getSubSignal(index + 1) for index in range(self.dimension)])
+                covOut.setConfInterval([self.ci[index] + other.getSubSignal(index) for index in range(self.dimension)])
             elif self.isConfIntervalSet() and other.isConfIntervalSet():
                 covOut.setConfInterval([self.ci[index] + other.ci[index] for index in range(self.dimension)])
             elif (not self.isConfIntervalSet()) and other.isConfIntervalSet():
-                covOut.setConfInterval([other.ci[index] + self.getSubSignal(index + 1) for index in range(other.dimension)])
+                covOut.setConfInterval([other.ci[index] + self.getSubSignal(index) for index in range(other.dimension)])
         return covOut
 
     def __sub__(self, other):
@@ -2233,11 +2231,11 @@ class Covariate(SignalObj):
         covOut = super().__sub__(other)
         if isinstance(other, Covariate):
             if self.isConfIntervalSet() and not other.isConfIntervalSet():
-                covOut.setConfInterval([self.ci[index] - other.getSubSignal(index + 1) for index in range(self.dimension)])
+                covOut.setConfInterval([self.ci[index] - other.getSubSignal(index) for index in range(self.dimension)])
             elif self.isConfIntervalSet() and other.isConfIntervalSet():
                 covOut.setConfInterval([self.ci[index] - other.ci[index] for index in range(self.dimension)])
             elif (not self.isConfIntervalSet()) and other.isConfIntervalSet():
-                covOut.setConfInterval([self.getSubSignal(index + 1) - other.ci[index] for index in range(other.dimension)])
+                covOut.setConfInterval([-other.ci[index] + self.getSubSignal(index) for index in range(other.dimension)])
         return covOut
 
     def dataToStructure(self, selectorArray: Sequence[int] | np.ndarray | None = None) -> dict[str, Any]:

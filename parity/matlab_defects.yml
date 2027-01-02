@@ -2527,6 +2527,27 @@ entries:
   fixture_impact: none
   discovered: paper Example 2 / 2027-01-01
   upstream_status: n/a
+- id: zero-based-selectors-left-over
+  title: 'Ten selectors kept their MATLAB numbering in v0.5.0'
+  defect_class: Python port defect (fixed)
+  matlab_location: n/a (`nstat/core.py`, `nstat/signal.py`, `nstat/trial.py`, `nstat/fit.py`, `nstat/analysis.py`)
+  matlab_behavior: n/a
+  correct_behavior: >-
+    Since v0.5.0 every public selector counts from 0 (docs/proposals/2026-06-11-zero-based-indexing.md).
+  python_implementation:
+  - 'v0.5.0 missed places that still added or subtracted 1 inside, or still had 1 as the default for "the first". Some stopped
+    with an IndexError: every analysis of a trial with a validation window (`FitResult.computeValLambda`),
+    `Analysis.computeGrangerCausalityMatrix` on a new trial, `SignalObj.getSubSignalsWithinNStd`, the sum or difference of two
+    covariates of which one has a confidence band, and `Trial.setEnsCovHist` for a single neuron.'
+  - 'Others used the item next to the one that was asked for: `Signal.sub_signal`, `setPlotProps` and `clearPlotProps` with an
+    index, the legend of `plotCoeffs`, `FitResSummary.getDiffAIC`, `getDiffBIC`, `getDifflogLL` and `boxPlot`, and the
+    defaults of `Trial.getSpikeVector` and `getEnsembleNeuronCovariates`. On a trial with a covariate mask the signed Granger
+    matrix was zero or took its signs from another neuron.'
+  - 'Fixed. Tests: `tests/test_zero_based_selectors.py`. `tests/test_indexing_convention.py` now also refuses an offset of 1 in
+    a selector and a selector that is 1 by default (HR5), which finds these places in v0.8.0.'
+  fixture_impact: none
+  discovered: comparison of v0.4.6 with v0.5.0 / 2027-01-02
+  upstream_status: n/a
 checklist: "## Reviewer checklist for parity-affecting PRs\n\n- [ ] Every modified\
   \ gold fixture has a defects-ledger entry\n- [ ] Every \"MATLAB does X but I changed\
   \ Python to do Y\" claim has a citation\n- [ ] No silent fixture refresh (every\

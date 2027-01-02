@@ -1585,7 +1585,7 @@ def _recipe_v11_fitressummary_getDiffAIC(fixture, _args):
     fit2.KSPvalues[:] = np.array([0.80, 0.30], dtype=float)
     fit2.withinConfInt[:] = np.array([1.0, 0.0], dtype=float)
     summary = FitResSummary([fit1, fit2])
-    py = _as_float_array(summary.getDiffAIC(1)).reshape(-1)
+    py = _as_float_array(summary.getDiffAIC(0)).reshape(-1)
     base = _as_float_array(fixture["diffAIC"]).reshape(-1)
     return py, base
 
@@ -1630,7 +1630,7 @@ def _recipe_v11_fitressummary_getDiffBIC(fixture, _args):
     fit2.KSPvalues[:] = np.array([0.80, 0.30], dtype=float)
     fit2.withinConfInt[:] = np.array([1.0, 0.0], dtype=float)
     summary = FitResSummary([fit1, fit2])
-    py = _as_float_array(summary.getDiffBIC(1)).reshape(-1)
+    py = _as_float_array(summary.getDiffBIC(0)).reshape(-1)
     base = _as_float_array(fixture["diffBIC"]).reshape(-1)
     return py, base
 
@@ -1675,7 +1675,7 @@ def _recipe_v11_fitressummary_getDifflogLL(fixture, _args):
     fit2.KSPvalues[:] = np.array([0.80, 0.30], dtype=float)
     fit2.withinConfInt[:] = np.array([1.0, 0.0], dtype=float)
     summary = FitResSummary([fit1, fit2])
-    py = _as_float_array(summary.getDifflogLL(1)).reshape(-1)
+    py = _as_float_array(summary.getDifflogLL(0)).reshape(-1)
     base = _as_float_array(fixture["difflogLL"]).reshape(-1)
     return py, base
 
