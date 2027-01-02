@@ -1950,11 +1950,13 @@ class FitResult:
             spine.set_linewidth(1.0)
         return ax
 
-    def plotResidual(self, fit_num: int | list[int] | None = None, handle=None):
+    def plotResidual(self, fit_num: int | list[int] | None = None, handle=None, *, windowSize: float = 0.01):
         """Plot the martingale residual M(t) for one or more fits.
 
         Matches Matlab ``plotResidual``: plots all residuals with per-fit
-        colours and a legend using ``lambda.dataLabels``.
+        colours and a legend using ``lambda.dataLabels``.  The residual is
+        taken over windows of *windowSize* seconds (10 ms, as in MATLAB), or
+        over one time bin where that is longer.
         """
         if fit_num is None:
             fit_nums = list(range(self.numResults))
@@ -1971,8 +1973,12 @@ class FitResult:
             else []
         )
         n_fits = len(fit_nums)
+        time = self._lambda_series(fit_nums[0])[0] if fit_nums else np.empty(0)
+        if time.size > 1:
+            windowSize = max(windowSize, float(np.median(np.diff(time))))
+        peak = 0.0
         for i, fn in enumerate(fit_nums):
-            residual = self.computeFitResidual(fn)
+            residual = self.computeFitResidual(fn, windowSize=windowSize)
             color = _SEQ_COLORS[i % len(_SEQ_COLORS)]
             label = _ensure_mathtext(
                 data_labels[fn] if fn < len(data_labels) else f"Model {fn + 1}"
@@ -1992,6 +1998,7 @@ class FitResult:
             if t.size:
                 ax.plot(t, y, marker="o", linestyle="none",
                         color=color, markersize=2.0, alpha=alpha, zorder=z)
+                peak = float(np.max(np.abs(y[np.isfinite(y)]), initial=peak))
         ax.axhline(0.0, color="0.4", linewidth=1.0, linestyle="--")
         if len(fit_nums) > 1:
             ax.legend(loc="upper right", fontsize=8)
@@ -1999,9 +2006,9 @@ class FitResult:
         ax.set_ylabel("", fontname="Arial", fontsize=12, fontweight="bold")
         ax.set_title("Point Process Residual",
                       fontweight="bold", fontsize=11, fontname="Arial")
-        # Match MATLAB: y-axis fixed to [-2, 2] so the two traces aren't
-        # crammed and a comparable visual scale is used across diagnostics.
-        ax.set_ylim(-2.0, 2.0)
+        # As in MATLAB: symmetric about zero, with 10% of room.
+        if peak > 0.0:
+            ax.set_ylim(-1.1 * peak, 1.1 * peak)
         ax.tick_params(length=6, width=1)
         for spine in ax.spines.values():
             spine.set_linewidth(1.0)

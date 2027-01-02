@@ -108,3 +108,16 @@ def test_time_correction_of_the_ks_test_can_be_switched_off() -> None:
     assert np.all(np.abs(plain - corrected) > 1e-6)
     Analysis.KSPlot(fit, DTCorrection=0, makePlot=0)
     np.testing.assert_array_equal(fit.KSStats, plain)
+
+
+@pytest.mark.parametrize("options, window_s", [({}, 0.01), ({"windowSize": 0.5}, 0.5), ({"windowSize": 1e-5}, DT)])
+def test_residual_is_drawn_over_windows_of_10_ms(options, window_s) -> None:
+    fit = _fit(CONFIGS[:2])
+    expected = [fit.computeFitResidual(model, windowSize=window_s) for model in range(2)]
+    limit = 1.1 * max(np.abs(residual.data).max() for residual in expected)
+    for ax in (fit.plotResidual(**options), Analysis.plotFitResidual(fit, **options)):
+        for line, residual in zip(ax.get_lines(), expected):
+            np.testing.assert_allclose(np.diff(line.get_xdata()), window_s)
+            np.testing.assert_array_equal(line.get_ydata(), residual.data[:, 0])
+        np.testing.assert_allclose(ax.get_ylim(), [-limit, limit])
+    plt.close("all")

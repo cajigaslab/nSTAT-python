@@ -970,7 +970,7 @@ class Analysis:
             Plot handles (empty list when *makePlot* is ``0``).
         """
         fitResults.computeFitResidual(windowSize=windowSize)
-        return fitResults.plotResidual() if makePlot else []
+        return fitResults.plotResidual(windowSize=windowSize) if makePlot else []
 
     @staticmethod
     def KSPlot(fitResults: FitResult, DTCorrection: int = 1, makePlot: int = 1):
