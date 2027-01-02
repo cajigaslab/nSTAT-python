@@ -17,9 +17,10 @@ items:
   executable_in_ci: true
   current_run_group: helpfile_full
   fixture_backed: false
-  remaining_differences: Workflow, API surface, dataset loading, and all 30 figures
-    now follow the MATLAB paper-example helpfile. Only inherent Python GLM/decoder
-    numerics and matplotlib styling differ.
+  remaining_differences: Workflow, API surface, and dataset loading follow the
+    MATLAB paper-example helpfile. Examples 5 and 5b use the decoder and the
+    settings of MATLAB. Some figures are split or exist only in Python. Random
+    draws, GLM/decoder numerics, and matplotlib styling differ.
   python_sections: 29
   python_expected_figures: 29
   python_uses_figure_tracker: true

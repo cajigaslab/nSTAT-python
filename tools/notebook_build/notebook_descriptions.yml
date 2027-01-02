@@ -946,8 +946,8 @@ notebooks:
       decoding, and the hybrid filter — driven by
       `run_experiment1` through `run_experiment6`.
     goal: |
-      Reproduce all 30 published paper figures with the Python port,
-      matching the MATLAB `nSTATPaperExamples` ordering.
+      Reproduce the examples of the MATLAB `nSTATPaperExamples`
+      helpfile with the Python port, in the same order.
     figures:
       - filename: fig_001.png
         caption: |
@@ -1074,34 +1074,49 @@ notebooks:
           here.
       - filename: fig_021.png
         caption: |
-          Experiment 5 — CIF setup: simulated raster and stimulus
-          for the 1D decoding example.
+          Experiment 5 — the 2 Hz stimulus, the conditional
+          intensities of the 20 simulated cells, and their spikes.
         analysis: |
-          Same workflow shape as `DecodingExample`.
+          Each cell has its own base rate and its own sensitivity to
+          the stimulus: some fire more when it is high, others when
+          it is low.
       - filename: fig_022.png
         caption: |
-          Experiment 5 — decoded stimulus trace with credible band.
+          Experiment 5 — stimulus decoded with the point-process
+          adaptive filter (`PPDecodeFilterLinear`) and its 95%
+          confidence band.
         analysis: |
-          Decoder mean should track the true stimulus inside the
-          band.
+          The decoded trace follows the stimulus, which stays inside
+          the band almost everywhere. The RMS error is 0.40; the
+          stimulus itself has an RMS of 0.71.
       - filename: fig_023.png
         caption: |
-          Experiment 5b — arm-reach setup: hand-position trajectory
-          and neural raster.
+          Experiment 5b — reach setup: the path from the origin to
+          (-35, 20) cm, position and velocity over 2 s, and the
+          spikes and conditional intensities of one population of 20
+          cells.
         analysis: |
-          Same reach used by `HybridFilterExample`.
+          The cells fire with the velocity of the hand. Their spikes
+          say nothing directly about its position.
       - filename: fig_024.png
         caption: |
-          Experiment 5b — goal-aware decoding of reach position.
+          Experiment 5b — reach decoded from 20 simulated
+          populations, with the target (blue) and without it
+          (green).
         analysis: |
-          Compare against the free decode to see the goal prior's
-          contribution.
+          With the target every path ends there. Without it the
+          errors in velocity add up in the position. RMS error in x
+          and y: 1.0 and 0.5 cm with the target, 2.5 and 3.0 cm
+          without it.
       - filename: fig_025.png
         caption: |
-          Experiment 5b — free (goal-agnostic) decoded trajectory.
+          Experiment 5b — x and y position decoded from one
+          population, with the 95% bands of both filters
+          (Python only).
         analysis: |
-          Lacking the goal prior, the decoded path drifts away from
-          the target.
+          Without the target the band widens until the end of the
+          reach. With it the band is narrow at the start and at the
+          target.
       - filename: fig_026.png
         caption: |
           Experiment 6 — hybrid-filter setup: reach path (top
@@ -1117,23 +1132,18 @@ notebooks:
           State posterior should rise during the reach window.
       - filename: fig_028.png
         caption: |
-          Experiment 6 — decoded vs true (x, y) hand position.
+          Experiment 6 — decoded vs true (x, y) hand position with
+          the 95% band from the covariance of the hybrid filter.
         analysis: |
-          Smooth tracking confirms the hybrid filter recovers
-          position from spikes.
+          The band is narrow at the start and at the target, which
+          the filter knows, and wide in between. The decode ends
+          when the hand arrives.
       - filename: fig_029.png
         caption: |
-          Paper-gallery summary panel — cross-experiment
-          goodness-of-fit comparison.
+          RMS errors of the decoding examples, in percent of the
+          range of the decoded signal (Python only).
         analysis: |
-          High-level dashboard: pass/fail at a glance for each
-          experiment.
-      - filename: fig_030.png
-        caption: |
-          Paper-dataset summary panel — per-experiment dataset
-          metadata.
-        analysis: |
-          Useful as the final caption-style reference figure.
+          Decoding toward a known target has the smallest errors.
   - topic: nSpikeTrainExamples
     overview: |
       Build and manipulate single `nspikeTrain` objects — construction,

@@ -555,8 +555,8 @@ rate models.</figcaption><div class="analysis">The time-varying model should bea
 </section>
 <section class="example" id="nSTATPaperExamples">
 <h2>nSTATPaperExamples<span class="tag">smoke</span></h2>
-<p><strong>Goal:</strong> Reproduce all 30 published paper figures with the Python port,
-matching the MATLAB `nSTATPaperExamples` ordering.</p>
+<p><strong>Goal:</strong> Reproduce the examples of the MATLAB `nSTATPaperExamples`
+helpfile with the Python port, in the same order.</p>
 <p class="muted">One-stop replication of every figure in the 2012 paper —
 Experiments 1 through 6 covering mEPSC analysis, whisker GLMs,
 PSTH estimation, gamma-state inference, place-cell fields,
@@ -607,28 +607,42 @@ animal).</figcaption><div class="analysis">Each mesh is a smooth single bump in 
 <figure><img src="notebook_galleries/nSTATPaperExamples/fig_020.png" alt="fig_020.png" loading="lazy"><figcaption><strong>fig_020.png</strong><br>Experiment 4 — Zernike place-field mesh for the same
 cells.</figcaption><div class="analysis">Off-centre tilts that the Gaussian basis missed appear
 here.</div></figure>
-<figure><img src="notebook_galleries/nSTATPaperExamples/fig_021.png" alt="fig_021.png" loading="lazy"><figcaption><strong>fig_021.png</strong><br>Experiment 5 — CIF setup: simulated raster and stimulus
-for the 1D decoding example.</figcaption><div class="analysis">Same workflow shape as `DecodingExample`.</div></figure>
-<figure><img src="notebook_galleries/nSTATPaperExamples/fig_022.png" alt="fig_022.png" loading="lazy"><figcaption><strong>fig_022.png</strong><br>Experiment 5 — decoded stimulus trace with credible band.</figcaption><div class="analysis">Decoder mean should track the true stimulus inside the
-band.</div></figure>
-<figure><img src="notebook_galleries/nSTATPaperExamples/fig_023.png" alt="fig_023.png" loading="lazy"><figcaption><strong>fig_023.png</strong><br>Experiment 5b — arm-reach setup: hand-position trajectory
-and neural raster.</figcaption><div class="analysis">Same reach used by `HybridFilterExample`.</div></figure>
-<figure><img src="notebook_galleries/nSTATPaperExamples/fig_024.png" alt="fig_024.png" loading="lazy"><figcaption><strong>fig_024.png</strong><br>Experiment 5b — goal-aware decoding of reach position.</figcaption><div class="analysis">Compare against the free decode to see the goal prior's
-contribution.</div></figure>
-<figure><img src="notebook_galleries/nSTATPaperExamples/fig_025.png" alt="fig_025.png" loading="lazy"><figcaption><strong>fig_025.png</strong><br>Experiment 5b — free (goal-agnostic) decoded trajectory.</figcaption><div class="analysis">Lacking the goal prior, the decoded path drifts away from
-the target.</div></figure>
+<figure><img src="notebook_galleries/nSTATPaperExamples/fig_021.png" alt="fig_021.png" loading="lazy"><figcaption><strong>fig_021.png</strong><br>Experiment 5 — the 2 Hz stimulus, the conditional
+intensities of the 20 simulated cells, and their spikes.</figcaption><div class="analysis">Each cell has its own base rate and its own sensitivity to
+the stimulus: some fire more when it is high, others when
+it is low.</div></figure>
+<figure><img src="notebook_galleries/nSTATPaperExamples/fig_022.png" alt="fig_022.png" loading="lazy"><figcaption><strong>fig_022.png</strong><br>Experiment 5 — stimulus decoded with the point-process
+adaptive filter (`PPDecodeFilterLinear`) and its 95%
+confidence band.</figcaption><div class="analysis">The decoded trace follows the stimulus, which stays inside
+the band almost everywhere. The RMS error is 0.40; the
+stimulus itself has an RMS of 0.71.</div></figure>
+<figure><img src="notebook_galleries/nSTATPaperExamples/fig_023.png" alt="fig_023.png" loading="lazy"><figcaption><strong>fig_023.png</strong><br>Experiment 5b — reach setup: the path from the origin to
+(-35, 20) cm, position and velocity over 2 s, and the
+spikes and conditional intensities of one population of 20
+cells.</figcaption><div class="analysis">The cells fire with the velocity of the hand. Their spikes
+say nothing directly about its position.</div></figure>
+<figure><img src="notebook_galleries/nSTATPaperExamples/fig_024.png" alt="fig_024.png" loading="lazy"><figcaption><strong>fig_024.png</strong><br>Experiment 5b — reach decoded from 20 simulated
+populations, with the target (blue) and without it
+(green).</figcaption><div class="analysis">With the target every path ends there. Without it the
+errors in velocity add up in the position. RMS error in x
+and y: 1.0 and 0.5 cm with the target, 2.5 and 3.0 cm
+without it.</div></figure>
+<figure><img src="notebook_galleries/nSTATPaperExamples/fig_025.png" alt="fig_025.png" loading="lazy"><figcaption><strong>fig_025.png</strong><br>Experiment 5b — x and y position decoded from one
+population, with the 95% bands of both filters
+(Python only).</figcaption><div class="analysis">Without the target the band widens until the end of the
+reach. With it the band is narrow at the start and at the
+target.</div></figure>
 <figure><img src="notebook_galleries/nSTATPaperExamples/fig_026.png" alt="fig_026.png" loading="lazy"><figcaption><strong>fig_026.png</strong><br>Experiment 6 — hybrid-filter setup: reach path (top
 left), discrete movement state (top right), velocity
 (bottom left), neural raster (bottom right).</figcaption><div class="analysis">Anchors the hybrid filter's inputs before any decoding.</div></figure>
 <figure><img src="notebook_galleries/nSTATPaperExamples/fig_027.png" alt="fig_027.png" loading="lazy"><figcaption><strong>fig_027.png</strong><br>Experiment 6 — Pr(movement) state probability trace from
 the hybrid filter.</figcaption><div class="analysis">State posterior should rise during the reach window.</div></figure>
-<figure><img src="notebook_galleries/nSTATPaperExamples/fig_028.png" alt="fig_028.png" loading="lazy"><figcaption><strong>fig_028.png</strong><br>Experiment 6 — decoded vs true (x, y) hand position.</figcaption><div class="analysis">Smooth tracking confirms the hybrid filter recovers
-position from spikes.</div></figure>
-<figure><img src="notebook_galleries/nSTATPaperExamples/fig_029.png" alt="fig_029.png" loading="lazy"><figcaption><strong>fig_029.png</strong><br>Paper-gallery summary panel — cross-experiment
-goodness-of-fit comparison.</figcaption><div class="analysis">High-level dashboard: pass/fail at a glance for each
-experiment.</div></figure>
-<figure><div class="placeholder"><code>fig_030.png</code><br>(figure embedded in notebook; open the source <code>notebooks/nSTATPaperExamples.ipynb</code> to view)</div><figcaption><strong>fig_030.png</strong><br>Paper-dataset summary panel — per-experiment dataset
-metadata.</figcaption><div class="analysis">Useful as the final caption-style reference figure.</div></figure>
+<figure><img src="notebook_galleries/nSTATPaperExamples/fig_028.png" alt="fig_028.png" loading="lazy"><figcaption><strong>fig_028.png</strong><br>Experiment 6 — decoded vs true (x, y) hand position with
+the 95% band from the covariance of the hybrid filter.</figcaption><div class="analysis">The band is narrow at the start and at the target, which
+the filter knows, and wide in between. The decode ends
+when the hand arrives.</div></figure>
+<figure><img src="notebook_galleries/nSTATPaperExamples/fig_029.png" alt="fig_029.png" loading="lazy"><figcaption><strong>fig_029.png</strong><br>RMS errors of the decoding examples, in percent of the
+range of the decoded signal (Python only).</figcaption><div class="analysis">Decoding toward a known target has the smallest errors.</div></figure>
 </div>
 </section>
 <section class="example" id="nSpikeTrainExamples">

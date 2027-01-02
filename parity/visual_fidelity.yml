@@ -1101,68 +1101,54 @@ entries:
   stochastic: false
   notes: "Auto-added in v3 iter 11; baseline SSIM 0.721; threshold ~0.85×baseline."
 - topic: nSTATPaperExamples
-  matlab_png: helpfiles/nSTATPaperExamples_21.png
+  matlab_png: helpfiles/nSTATPaperExamples_20.png
   python_png: docs/notebook_galleries/nSTATPaperExamples/fig_021.png
-  figure_description: "nSTATPaperExamples nSTATPaperExamples_21 ↔ fig_021"
-  ssim_threshold: 0.54
+  figure_description: "nSTATPaperExamples nSTATPaperExamples_20 ↔ fig_021"
+  ssim_threshold: 0.545
   stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.563; threshold ~0.85×baseline."
+  notes: "Baseline 0.567 measured 2027-01-02 against the same figure of MATLAB (Example 5, stimulus, intensities and spikes). The random cells differ."
+- topic: nSTATPaperExamples
+  matlab_png: helpfiles/nSTATPaperExamples_21.png
+  python_png: docs/notebook_galleries/nSTATPaperExamples/fig_022.png
+  figure_description: "nSTATPaperExamples nSTATPaperExamples_21 ↔ fig_022"
+  ssim_threshold: 0.53
+  stochastic: false
+  notes: "Baseline 0.555 measured 2027-01-02 against the same figure of MATLAB (Example 5, decoded stimulus). The random cells differ."
 - topic: nSTATPaperExamples
   matlab_png: helpfiles/nSTATPaperExamples_22.png
-  python_png: docs/notebook_galleries/nSTATPaperExamples/fig_022.png
-  figure_description: "nSTATPaperExamples nSTATPaperExamples_22 ↔ fig_022"
-  ssim_threshold: 0.54
+  python_png: docs/notebook_galleries/nSTATPaperExamples/fig_023.png
+  figure_description: "nSTATPaperExamples nSTATPaperExamples_22 ↔ fig_023"
+  ssim_threshold: 0.575
   stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.558; threshold ~0.85×baseline."
+  notes: "Baseline 0.600 measured 2027-01-02 against the same figure of MATLAB (Example 5b, reach setup). The random cells differ."
 - topic: nSTATPaperExamples
   matlab_png: helpfiles/nSTATPaperExamples_23.png
-  python_png: docs/notebook_galleries/nSTATPaperExamples/fig_023.png
-  figure_description: "nSTATPaperExamples nSTATPaperExamples_23 ↔ fig_023"
-  ssim_threshold: 0.6
-  stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.616; threshold ~0.85×baseline."
-- topic: nSTATPaperExamples
-  matlab_png: helpfiles/nSTATPaperExamples_24.png
   python_png: docs/notebook_galleries/nSTATPaperExamples/fig_024.png
-  figure_description: "nSTATPaperExamples nSTATPaperExamples_24 ↔ fig_024"
-  ssim_threshold: 0.56
-  stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.581; threshold ~0.85×baseline."
-- topic: nSTATPaperExamples
-  matlab_png: helpfiles/nSTATPaperExamples_25.png
-  python_png: docs/notebook_galleries/nSTATPaperExamples/fig_025.png
-  figure_description: "nSTATPaperExamples nSTATPaperExamples_25 ↔ fig_025"
-  ssim_threshold: 0.51
-  stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.531; threshold ~0.85×baseline."
-- topic: nSTATPaperExamples
-  matlab_png: helpfiles/nSTATPaperExamples_26.png
-  python_png: docs/notebook_galleries/nSTATPaperExamples/fig_026.png
-  figure_description: "nSTATPaperExamples nSTATPaperExamples_26 ↔ fig_026"
+  figure_description: "nSTATPaperExamples nSTATPaperExamples_23 ↔ fig_024"
   ssim_threshold: 0.58
   stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.600; threshold ~0.85×baseline."
+  notes: "Baseline 0.602 measured 2027-01-02 against the same figure of MATLAB (Example 5b, decoded reaches). The random cells differ."
 - topic: nSTATPaperExamples
-  matlab_png: helpfiles/nSTATPaperExamples_27.png
-  python_png: docs/notebook_galleries/nSTATPaperExamples/fig_027.png
-  figure_description: "nSTATPaperExamples nSTATPaperExamples_27 ↔ fig_027"
-  ssim_threshold: 0.56
-  stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.578; threshold ~0.85×baseline."
-- topic: nSTATPaperExamples
-  matlab_png: helpfiles/nSTATPaperExamples_28.png
-  python_png: docs/notebook_galleries/nSTATPaperExamples/fig_028.png
-  figure_description: "nSTATPaperExamples nSTATPaperExamples_28 ↔ fig_028"
+  matlab_png: helpfiles/nSTATPaperExamples_24.png
+  python_png: docs/notebook_galleries/nSTATPaperExamples/fig_026.png
+  figure_description: "nSTATPaperExamples nSTATPaperExamples_24 ↔ fig_026"
   ssim_threshold: 0.61
   stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.630; threshold ~0.85×baseline."
+  notes: "Baseline 0.632 measured 2027-01-02 against the same figure of MATLAB (Example 6, setup)."
 - topic: nSTATPaperExamples
-  matlab_png: helpfiles/nSTATPaperExamples_29.png
-  python_png: docs/notebook_galleries/nSTATPaperExamples/fig_029.png
-  figure_description: "nSTATPaperExamples nSTATPaperExamples_29 ↔ fig_029"
-  ssim_threshold: 0.57
+  matlab_png: helpfiles/nSTATPaperExamples_25.png
+  python_png: docs/notebook_galleries/nSTATPaperExamples/fig_027.png
+  figure_description: "nSTATPaperExamples nSTATPaperExamples_25 ↔ fig_027"
+  ssim_threshold: 0.555
   stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.592; threshold ~0.85×baseline."
+  notes: "Baseline 0.577 measured 2027-01-02 against the decoding figure of MATLAB (Example 6), which Python splits into fig_027 and fig_028."
+- topic: nSTATPaperExamples
+  matlab_png: helpfiles/nSTATPaperExamples_25.png
+  python_png: docs/notebook_galleries/nSTATPaperExamples/fig_028.png
+  figure_description: "nSTATPaperExamples nSTATPaperExamples_25 ↔ fig_028"
+  ssim_threshold: 0.55
+  stochastic: false
+  notes: "Baseline 0.575 measured 2027-01-02 against the decoding figure of MATLAB (Example 6), which Python splits into fig_027 and fig_028."
 - topic: nSpikeTrainExamples
   matlab_png: helpfiles/nSpikeTrainExamples_02.png
   python_png: docs/notebook_galleries/nSpikeTrainExamples/fig_002.png
