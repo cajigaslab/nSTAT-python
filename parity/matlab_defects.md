@@ -1560,10 +1560,37 @@ Schema for each entry:
   - `computeValLambda` took the spikes from the start of the training window, so the log-likelihood of the validation part could rank the worse model first. `fit.validation` was always empty, and `plotValidation` drew nothing.
   - `getSubsetFitResult` kept the rate of the first model for every selection (KS statistic 0.11 instead of 0.03). After it, and after `mergeResults`, `FitResSummary` showed a KS statistic of 0 for every model.
   - `DTCorrection=0` had no effect: `RunAnalysisForNeuron` ignored it, and a stored result of the other setting was returned.
+  - For a `FitResult` over several trials, the KS test and the residual compared the rate of all trials with the spikes of the first one. MATLAB joins the trials (`Analysis.m:821-823`, `972-974`). Paper Example 3 judged its two models by about 40 of the 3170 spikes. With all of them, as in MATLAB, the PSTH fails the KS test and the state-space GLM passes it.
   - Fixed in `nstat/fit.py` and `nstat/analysis.py`. Tests: `tests/test_fitresult_models.py`.
 - **Fixture impact:** none
 - **Discovered:** comparison with the MATLAB source / 2027-01-02
 - **Upstream status:** n/a
+
+---
+
+### Bug (upstream MATLAB, not fixed): The residual of most MATLAB help pages is drawn over single time bins, not over the 10 ms that were asked for
+
+- **MATLAB location:** `nspikeTrain.m:453-455` and `Analysis.m:83` in `cajigaslab/nSTAT@d03a848`
+- **Defect class:** Bug (upstream MATLAB, not fixed)
+- **MATLAB behavior:** `computeFitResidual` asks `getSigRep` for bins of 10 ms. `getSigRep` returns the stored bins instead when their sample rate, start and end are those of the spike train, whatever bin width was asked for. So the whisker page shows windows of 10 ms, and NetworkTutorial, DecodingExample, PPSimExample, ValidationDataSet and mEPSCAnalysis show single bins.
+- **Correct behavior:** A window holds several bins (Truccolo et al. 2005). With single bins the residual is 1 at each spike and almost 0 between them, for a good and for a bad model.
+- **Python implementation:** `plotResidual` and `plotResults` took one time bin as the window for every fit. They now use 10 ms, and `windowSize` of `Analysis.plotFitResidual` has an effect (`nstat/fit.py`, `nstat/analysis.py`). Test: `tests/test_fitresult_models.py`.
+- **Fixture impact:** none
+- **Discovered:** comparison of the notebook figures / 2027-01-02
+- **Upstream status:** not-fixed-upstream
+
+---
+
+### Bug (upstream MATLAB, not fixed): The connectivity diagram of NetworkTutorial draws both arrows the wrong way round
+
+- **MATLAB location:** `helpfiles/NetworkTutorial.m:274` and `:276` in `cajigaslab/nSTAT@d03a848`
+- **Defect class:** Bug (upstream MATLAB, not fixed)
+- **MATLAB behavior:** The green arrow runs from neuron 1 to neuron 2 and is labeled `E_{1<-2}=+1`, the red one from 2 to 1 with the label `E_{2<-1}=-4`.
+- **Correct behavior:** `E_{1<-2}` is the effect of neuron 2 on neuron 1, so its arrow runs from 2 to 1. The simulation and the fit of the same page use it in this sense.
+- **Python implementation:** `notebooks/NetworkTutorial.ipynb` draws the arrows in the direction of their labels.
+- **Fixture impact:** none
+- **Discovered:** comparison of the notebook figures / 2027-01-02
+- **Upstream status:** not-fixed-upstream
 
 ---
 

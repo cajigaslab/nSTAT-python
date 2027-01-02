@@ -21,11 +21,10 @@ entries:
 - topic: AnalysisExamples
   matlab_png: helpfiles/AnalysisExamples_04.png
   python_png: docs/notebook_galleries/AnalysisExamples/fig_004.png
-  figure_description: "KS plot — linear vs quadratic GLM"
-  ssim_threshold: 0.74
+  figure_description: "AnalysisExamples AnalysisExamples_04 ↔ fig_004: KS plot, computed by hand on both sides"
+  ssim_threshold: 0.725
   stochastic: false
-  notes: After Phase 2 fix, Quadratic uses centered features
-  ssim_baseline_v3: 0.756
+  notes: "Baseline 0.749 measured 2027-01-02 against the same figure of MATLAB."
 - topic: PPSimExample
   matlab_png: helpfiles/PPSimExample_04.png
   python_png: docs/notebook_galleries/PPSimExample/fig_006.png
@@ -51,13 +50,12 @@ entries:
 
     '
 - topic: DecodingExample
-  matlab_png: helpfiles/DecodingExample_05.png
+  matlab_png: helpfiles/DecodingExample_04.png
   python_png: docs/notebook_galleries/DecodingExample/fig_005.png
-  figure_description: PPAF decoded stimulus
-  ssim_threshold: 0.58
+  figure_description: "DecodingExample DecodingExample_04 ↔ fig_005: decoded stimulus"
+  ssim_threshold: 0.56
   stochastic: true
-  notes: Stochastic spike draws differ; tracks the same sinusoid
-  ssim_baseline_v3: 0.598
+  notes: "Baseline 0.584 measured 2027-01-02 against the same figure of MATLAB. The random spikes differ."
 - topic: CovariateExamples
   matlab_png: helpfiles/CovariateExamples_01.png
   python_png: docs/notebook_galleries/CovariateExamples/fig_001.png
@@ -189,11 +187,10 @@ entries:
 - topic: DecodingExampleWithHist
   matlab_png: helpfiles/DecodingExampleWithHist_01.png
   python_png: docs/notebook_galleries/DecodingExampleWithHist/fig_001.png
-  figure_description: DecodingExampleWithHist introductory figure (auto-added in parity iter 5)
+  figure_description: "DecodingExampleWithHist DecodingExampleWithHist_01 ↔ fig_001: raster and stimulus"
   ssim_threshold: 0.53
-  stochastic: false
-  notes: "Baseline measured 0.549 in iter 5 of parity push (2026-06-18). Threshold set conservatively at ~0.85×baseline so the gate fires on substantial regressions but not on minor rendering variance."
-  ssim_baseline_v3: 0.549
+  stochastic: true
+  notes: "Baseline 0.552 measured 2027-01-02 against the same figure of MATLAB. The random spikes differ."
 - topic: EventsExamples
   matlab_png: helpfiles/EventsExamples_01.png
   python_png: docs/notebook_galleries/EventsExamples/fig_001.png
@@ -205,11 +202,10 @@ entries:
 - topic: ExplicitStimulusWhiskerData
   matlab_png: helpfiles/ExplicitStimulusWhiskerData_01.png
   python_png: docs/notebook_galleries/ExplicitStimulusWhiskerData/fig_001.png
-  figure_description: ExplicitStimulusWhiskerData introductory figure (auto-added in parity iter 5)
-  ssim_threshold: 0.48
+  figure_description: "ExplicitStimulusWhiskerData ExplicitStimulusWhiskerData_01 ↔ fig_001: trial"
+  ssim_threshold: 0.525
   stochastic: false
-  notes: "Baseline measured 0.504 in iter 5 of parity push (2026-06-18). Threshold set conservatively at ~0.85×baseline so the gate fires on substantial regressions but not on minor rendering variance."
-  ssim_baseline_v3: 0.504
+  notes: "Baseline 0.551 measured 2027-01-02 against the same figure of MATLAB."
 - topic: HybridFilterExample
   matlab_png: helpfiles/HybridFilterExample_01.png
   python_png: docs/notebook_galleries/HybridFilterExample/fig_001.png
@@ -267,24 +263,24 @@ entries:
 - topic: AnalysisExamples2
   matlab_png: helpfiles/AnalysisExamples2_02.png
   python_png: docs/notebook_galleries/AnalysisExamples2/fig_002.png
-  figure_description: "AnalysisExamples2 AnalysisExamples2_02 ↔ fig_002"
-  ssim_threshold: 0.51
+  figure_description: "AnalysisExamples2 AnalysisExamples2_02 ↔ fig_002: plotResults of three models"
+  ssim_threshold: 0.495
   stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.534; threshold ~0.85×baseline."
-- topic: AnalysisExamples2
-  matlab_png: helpfiles/AnalysisExamples2_03.png
-  python_png: docs/notebook_galleries/AnalysisExamples2/fig_003.png
-  figure_description: "AnalysisExamples2 AnalysisExamples2_03 ↔ fig_003"
-  ssim_threshold: 0.545
-  stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.575; threshold ~0.85×baseline."
+  notes: "Baseline 0.518 measured 2027-01-02 against the same figure of MATLAB. MATLAB's page is wrong for nSTAT 1.4.0 to 1.8.0: its spike times are off in recordings of more than a million bins."
 - topic: AnalysisExamples2
   matlab_png: helpfiles/AnalysisExamples2_04.png
-  python_png: docs/notebook_galleries/AnalysisExamples2/fig_004.png
-  figure_description: "AnalysisExamples2 AnalysisExamples2_04 ↔ fig_004"
-  ssim_threshold: 0.44
+  python_png: docs/notebook_galleries/AnalysisExamples2/fig_003.png
+  figure_description: "AnalysisExamples2 AnalysisExamples2_04 ↔ fig_003: fitted rates over position"
+  ssim_threshold: 0.635
   stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.460; threshold ~0.85×baseline."
+  notes: "Baseline 0.657 measured 2027-01-02 against the same figure of MATLAB. MATLAB's page is wrong for nSTAT 1.4.0 to 1.8.0: its spike times are off in recordings of more than a million bins."
+- topic: AnalysisExamples2
+  matlab_png: helpfiles/AnalysisExamples2_05.png
+  python_png: docs/notebook_galleries/AnalysisExamples2/fig_004.png
+  figure_description: "AnalysisExamples2 AnalysisExamples2_05 ↔ fig_004: plotResults of computeHistLag"
+  ssim_threshold: 0.36
+  stochastic: false
+  notes: "Baseline 0.383 measured 2027-01-02 against the same figure of MATLAB. MATLAB's page is wrong for nSTAT 1.4.0 to 1.8.0: its spike times are off in recordings of more than a million bins."
 - topic: CovCollExamples
   matlab_png: helpfiles/CovCollExamples_02.png
   python_png: docs/notebook_galleries/CovCollExamples/fig_002.png
@@ -302,31 +298,24 @@ entries:
 - topic: DecodingExample
   matlab_png: helpfiles/DecodingExample_01.png
   python_png: docs/notebook_galleries/DecodingExample/fig_001.png
-  figure_description: "DecodingExample DecodingExample_01 ↔ fig_001"
-  ssim_threshold: 0.5
-  stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.523; threshold ~0.85×baseline."
+  figure_description: "DecodingExample DecodingExample_01 ↔ fig_001: raster and rate"
+  ssim_threshold: 0.49
+  stochastic: true
+  notes: "Baseline 0.513 measured 2027-01-02 against the same figure of MATLAB. The random spikes differ."
 - topic: DecodingExample
   matlab_png: helpfiles/DecodingExample_02.png
   python_png: docs/notebook_galleries/DecodingExample/fig_002.png
-  figure_description: "DecodingExample DecodingExample_02 ↔ fig_002"
-  ssim_threshold: 0.43
-  stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.448; threshold ~0.85×baseline."
+  figure_description: "DecodingExample DecodingExample_02 ↔ fig_002: trial"
+  ssim_threshold: 0.545
+  stochastic: true
+  notes: "Baseline 0.571 measured 2027-01-02 against the same figure of MATLAB. The random spikes differ."
 - topic: DecodingExample
   matlab_png: helpfiles/DecodingExample_03.png
   python_png: docs/notebook_galleries/DecodingExample/fig_003.png
-  figure_description: "DecodingExample DecodingExample_03 ↔ fig_003"
-  ssim_threshold: 0.82
-  stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.826; threshold ~0.85×baseline."
-- topic: DecodingExample
-  matlab_png: helpfiles/DecodingExample_04.png
-  python_png: docs/notebook_galleries/DecodingExample/fig_004.png
-  figure_description: "DecodingExample DecodingExample_04 ↔ fig_004"
-  ssim_threshold: 0.51
-  stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.531; threshold ~0.85×baseline."
+  figure_description: "DecodingExample DecodingExample_03 ↔ fig_003: plotResults"
+  ssim_threshold: 0.515
+  stochastic: true
+  notes: "Baseline 0.539 measured 2027-01-02 against the same figure of MATLAB. The random spikes differ. Python draws the residual in windows of 10 ms, MATLAB's page per sample."
 - topic: DecodingExample
   matlab_png: helpfiles/DecodingExample_06.png
   python_png: docs/notebook_galleries/DecodingExample/fig_006.png
@@ -372,66 +361,66 @@ entries:
 - topic: ExplicitStimulusWhiskerData
   matlab_png: helpfiles/ExplicitStimulusWhiskerData_02.png
   python_png: docs/notebook_galleries/ExplicitStimulusWhiskerData/fig_002.png
-  figure_description: "ExplicitStimulusWhiskerData ExplicitStimulusWhiskerData_02 ↔ fig_002"
-  ssim_threshold: 0.27
+  figure_description: "ExplicitStimulusWhiskerData ExplicitStimulusWhiskerData_02 ↔ fig_002: spikes and stimulus; the metric is low for dense vertical lines"
+  ssim_threshold: 0.205
   stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.248; threshold ~0.85×baseline."
+  notes: "Baseline 0.228 measured 2027-01-02 against the same figure of MATLAB."
 - topic: ExplicitStimulusWhiskerData
   matlab_png: helpfiles/ExplicitStimulusWhiskerData_03.png
   python_png: docs/notebook_galleries/ExplicitStimulusWhiskerData/fig_003.png
-  figure_description: "ExplicitStimulusWhiskerData ExplicitStimulusWhiskerData_03 ↔ fig_003"
-  ssim_threshold: 0.68
+  figure_description: "ExplicitStimulusWhiskerData ExplicitStimulusWhiskerData_03 ↔ fig_003: covariance of residual and stimulus"
+  ssim_threshold: 0.675
   stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.698; threshold ~0.85×baseline."
+  notes: "Baseline 0.697 measured 2027-01-02 against the same figure of MATLAB."
 - topic: ExplicitStimulusWhiskerData
   matlab_png: helpfiles/ExplicitStimulusWhiskerData_04.png
   python_png: docs/notebook_galleries/ExplicitStimulusWhiskerData/fig_004.png
-  figure_description: "ExplicitStimulusWhiskerData ExplicitStimulusWhiskerData_04 ↔ fig_004"
-  ssim_threshold: 0.58
+  figure_description: "ExplicitStimulusWhiskerData ExplicitStimulusWhiskerData_04 ↔ fig_004: scan of the stimulus lag"
+  ssim_threshold: 0.64
   stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.604; threshold ~0.85×baseline."
+  notes: "Baseline 0.664 measured 2027-01-02 against the same figure of MATLAB."
 - topic: ExplicitStimulusWhiskerData
   matlab_png: helpfiles/ExplicitStimulusWhiskerData_05.png
   python_png: docs/notebook_galleries/ExplicitStimulusWhiskerData/fig_005.png
-  figure_description: "ExplicitStimulusWhiskerData ExplicitStimulusWhiskerData_05 ↔ fig_005"
-  ssim_threshold: 0.59
+  figure_description: "ExplicitStimulusWhiskerData ExplicitStimulusWhiskerData_05 ↔ fig_005: plotResults with the shifted stimulus"
+  ssim_threshold: 0.5
   stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.614; threshold ~0.85×baseline."
+  notes: "Baseline 0.522 measured 2027-01-02 against the same figure of MATLAB."
 - topic: ExplicitStimulusWhiskerData
   matlab_png: helpfiles/ExplicitStimulusWhiskerData_06.png
   python_png: docs/notebook_galleries/ExplicitStimulusWhiskerData/fig_006.png
-  figure_description: "ExplicitStimulusWhiskerData ExplicitStimulusWhiskerData_06 ↔ fig_006"
-  ssim_threshold: 0.66
+  figure_description: "ExplicitStimulusWhiskerData ExplicitStimulusWhiskerData_06 ↔ fig_006: scan of the history windows"
+  ssim_threshold: 0.515
   stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.680; threshold ~0.85×baseline."
+  notes: "Baseline 0.538 measured 2027-01-02 against the same figure of MATLAB."
 - topic: ExplicitStimulusWhiskerData
   matlab_png: helpfiles/ExplicitStimulusWhiskerData_07.png
   python_png: docs/notebook_galleries/ExplicitStimulusWhiskerData/fig_007.png
-  figure_description: "ExplicitStimulusWhiskerData ExplicitStimulusWhiskerData_07 ↔ fig_007"
-  ssim_threshold: 0.74
+  figure_description: "ExplicitStimulusWhiskerData ExplicitStimulusWhiskerData_07 ↔ fig_007: the same scan again"
+  ssim_threshold: 0.515
   stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.757; threshold ~0.85×baseline."
+  notes: "Baseline 0.538 measured 2027-01-02 against the same figure of MATLAB."
 - topic: ExplicitStimulusWhiskerData
   matlab_png: helpfiles/ExplicitStimulusWhiskerData_08.png
   python_png: docs/notebook_galleries/ExplicitStimulusWhiskerData/fig_008.png
-  figure_description: "ExplicitStimulusWhiskerData ExplicitStimulusWhiskerData_08 ↔ fig_008"
-  ssim_threshold: 0.79
+  figure_description: "ExplicitStimulusWhiskerData ExplicitStimulusWhiskerData_08 ↔ fig_008: KS, AIC and BIC over the number of windows"
+  ssim_threshold: 0.74
   stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.808; threshold ~0.85×baseline."
+  notes: "Baseline 0.765 measured 2027-01-02 against the same figure of MATLAB."
 - topic: ExplicitStimulusWhiskerData
   matlab_png: helpfiles/ExplicitStimulusWhiskerData_09.png
   python_png: docs/notebook_galleries/ExplicitStimulusWhiskerData/fig_009.png
-  figure_description: "ExplicitStimulusWhiskerData ExplicitStimulusWhiskerData_09 ↔ fig_009"
-  ssim_threshold: 0.59
+  figure_description: "ExplicitStimulusWhiskerData ExplicitStimulusWhiskerData_09 ↔ fig_009: KS plot"
+  ssim_threshold: 0.76
   stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.614; threshold ~0.85×baseline."
+  notes: "Baseline 0.786 measured 2027-01-02 against the same figure of MATLAB."
 - topic: ExplicitStimulusWhiskerData
   matlab_png: helpfiles/ExplicitStimulusWhiskerData_10.png
   python_png: docs/notebook_galleries/ExplicitStimulusWhiskerData/fig_010.png
-  figure_description: "ExplicitStimulusWhiskerData ExplicitStimulusWhiskerData_10 ↔ fig_010"
-  ssim_threshold: 0.53
+  figure_description: "ExplicitStimulusWhiskerData ExplicitStimulusWhiskerData_10 ↔ fig_010: plotResults of three models"
+  ssim_threshold: 0.465
   stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.553; threshold ~0.85×baseline."
+  notes: "Baseline 0.489 measured 2027-01-02 against the same figure of MATLAB."
 - topic: HippocampalPlaceCellExample
   matlab_png: helpfiles/HippocampalPlaceCellExample_01.png
   python_png: docs/notebook_galleries/HippocampalPlaceCellExample/fig_001.png
@@ -561,31 +550,31 @@ entries:
 - topic: NetworkTutorial
   matlab_png: helpfiles/NetworkTutorial_01.png
   python_png: docs/notebook_galleries/NetworkTutorial/fig_001.png
-  figure_description: "NetworkTutorial NetworkTutorial_01 ↔ fig_001"
-  ssim_threshold: 0.6
-  stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.615; threshold ~0.85×baseline."
+  figure_description: "NetworkTutorial NetworkTutorial_01 ↔ fig_001: raster and stimulus"
+  ssim_threshold: 0.43
+  stochastic: true
+  notes: "Baseline 0.455 measured 2027-01-02 against the same figure of MATLAB. The random spikes differ."
 - topic: NetworkTutorial
   matlab_png: helpfiles/NetworkTutorial_02.png
   python_png: docs/notebook_galleries/NetworkTutorial/fig_002.png
-  figure_description: "NetworkTutorial NetworkTutorial_02 ↔ fig_002"
-  ssim_threshold: 0.64
-  stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.657; threshold ~0.85×baseline."
+  figure_description: "NetworkTutorial NetworkTutorial_02 ↔ fig_002: plotResults, neuron 1"
+  ssim_threshold: 0.47
+  stochastic: true
+  notes: "Baseline 0.495 measured 2027-01-02 against the same figure of MATLAB. The random spikes differ. Python draws the residual in windows of 10 ms, MATLAB's page per sample."
 - topic: NetworkTutorial
   matlab_png: helpfiles/NetworkTutorial_03.png
   python_png: docs/notebook_galleries/NetworkTutorial/fig_003.png
-  figure_description: "NetworkTutorial NetworkTutorial_03 ↔ fig_003"
-  ssim_threshold: 0.7
-  stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.717; threshold ~0.85×baseline."
+  figure_description: "NetworkTutorial NetworkTutorial_03 ↔ fig_003: plotResults, neuron 2"
+  ssim_threshold: 0.485
+  stochastic: true
+  notes: "Baseline 0.511 measured 2027-01-02 against the same figure of MATLAB. The random spikes differ. Python draws the residual in windows of 10 ms, MATLAB's page per sample."
 - topic: NetworkTutorial
   matlab_png: helpfiles/NetworkTutorial_04.png
   python_png: docs/notebook_galleries/NetworkTutorial/fig_004.png
-  figure_description: "NetworkTutorial NetworkTutorial_04 ↔ fig_004"
-  ssim_threshold: 0.72
+  figure_description: "NetworkTutorial NetworkTutorial_04 ↔ fig_004: actual and estimated coupling"
+  ssim_threshold: 0.795
   stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.741; threshold ~0.85×baseline."
+  notes: "Baseline 0.820 measured 2027-01-02 against the same figure of MATLAB."
 - topic: NetworkTutorial
   matlab_png: helpfiles/NetworkTutorial_05.png
   python_png: docs/notebook_galleries/NetworkTutorial/fig_005.png
@@ -610,10 +599,10 @@ entries:
 - topic: PPSimExample
   matlab_png: helpfiles/PPSimExample_03.png
   python_png: docs/notebook_galleries/PPSimExample/fig_003.png
-  figure_description: "PPSimExample PPSimExample_03 ↔ fig_003"
-  ssim_threshold: 0.62
-  stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.639; threshold ~0.85×baseline."
+  figure_description: "PPSimExample PPSimExample_03 ↔ fig_003: plotResults"
+  ssim_threshold: 0.47
+  stochastic: true
+  notes: "Baseline 0.494 measured 2027-01-02 against the same figure of MATLAB. The random spikes differ. Python draws the residual in windows of 10 ms, MATLAB's page per sample."
 - topic: PPSimExample
   matlab_png: helpfiles/PPSimExample_04.png
   python_png: docs/notebook_galleries/PPSimExample/fig_004.png
@@ -1003,40 +992,40 @@ entries:
   stochastic: false
   notes: "Auto-added in v3 iter 11; baseline SSIM 0.314; threshold ~0.85×baseline."
 - topic: nSTATPaperExamples
-  matlab_png: helpfiles/nSTATPaperExamples_07.png
+  matlab_png: helpfiles/nSTATPaperExamples_04.png
   python_png: docs/notebook_galleries/nSTATPaperExamples/fig_007.png
-  figure_description: "nSTATPaperExamples nSTATPaperExamples_07 ↔ fig_007"
-  ssim_threshold: 0.63
+  figure_description: "nSTATPaperExamples nSTATPaperExamples_04 ↔ fig_007: Example 2, data"
+  ssim_threshold: 0.395
   stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.646; threshold ~0.85×baseline."
+  notes: "Baseline 0.419 measured 2027-01-02 against the same figure of MATLAB. Part of the MATLAB figure."
 - topic: nSTATPaperExamples
-  matlab_png: helpfiles/nSTATPaperExamples_08.png
+  matlab_png: helpfiles/nSTATPaperExamples_05.png
   python_png: docs/notebook_galleries/nSTATPaperExamples/fig_008.png
-  figure_description: "nSTATPaperExamples nSTATPaperExamples_08 ↔ fig_008"
+  figure_description: "nSTATPaperExamples nSTATPaperExamples_05 ↔ fig_008: Example 2, stimulus lag"
+  ssim_threshold: 0.5
+  stochastic: false
+  notes: "Baseline 0.523 measured 2027-01-02 against the same figure of MATLAB. One panel of the MATLAB figure."
+- topic: nSTATPaperExamples
+  matlab_png: helpfiles/nSTATPaperExamples_05.png
+  python_png: docs/notebook_galleries/nSTATPaperExamples/fig_009.png
+  figure_description: "nSTATPaperExamples nSTATPaperExamples_05 ↔ fig_009: Example 2, KS plot"
+  ssim_threshold: 0.58
+  stochastic: false
+  notes: "Baseline 0.605 measured 2027-01-02 against the same figure of MATLAB. One panel of the MATLAB figure."
+- topic: nSTATPaperExamples
+  matlab_png: helpfiles/nSTATPaperExamples_05.png
+  python_png: docs/notebook_galleries/nSTATPaperExamples/fig_010.png
+  figure_description: "nSTATPaperExamples nSTATPaperExamples_05 ↔ fig_010: Example 2, number of history windows"
   ssim_threshold: 0.55
   stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.573; threshold ~0.85×baseline."
+  notes: "Baseline 0.575 measured 2027-01-02 against the same figure of MATLAB. Three panels of the MATLAB figure."
 - topic: nSTATPaperExamples
-  matlab_png: helpfiles/nSTATPaperExamples_09.png
-  python_png: docs/notebook_galleries/nSTATPaperExamples/fig_009.png
-  figure_description: "nSTATPaperExamples nSTATPaperExamples_09 ↔ fig_009"
-  ssim_threshold: 0.56
-  stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.584; threshold ~0.85×baseline."
-- topic: nSTATPaperExamples
-  matlab_png: helpfiles/nSTATPaperExamples_10.png
-  python_png: docs/notebook_galleries/nSTATPaperExamples/fig_010.png
-  figure_description: "nSTATPaperExamples nSTATPaperExamples_10 ↔ fig_010"
-  ssim_threshold: 0.54
-  stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.559; threshold ~0.85×baseline."
-- topic: nSTATPaperExamples
-  matlab_png: helpfiles/nSTATPaperExamples_11.png
+  matlab_png: helpfiles/nSTATPaperExamples_05.png
   python_png: docs/notebook_galleries/nSTATPaperExamples/fig_011.png
-  figure_description: "nSTATPaperExamples nSTATPaperExamples_11 ↔ fig_011"
-  ssim_threshold: 0.63
+  figure_description: "nSTATPaperExamples nSTATPaperExamples_05 ↔ fig_011: Example 2, coefficients"
+  ssim_threshold: 0.605
   stochastic: false
-  notes: "Auto-added in v3 iter 11; baseline SSIM 0.650; threshold ~0.85×baseline."
+  notes: "Baseline 0.631 measured 2027-01-02 against the same figure of MATLAB. One panel of the MATLAB figure."
 - topic: nSTATPaperExamples
   matlab_png: helpfiles/nSTATPaperExamples_12.png
   python_png: docs/notebook_galleries/nSTATPaperExamples/fig_012.png

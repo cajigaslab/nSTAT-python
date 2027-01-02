@@ -17,10 +17,10 @@ items:
   executable_in_ci: true
   current_run_group: helpfile_full
   fixture_backed: false
-  remaining_differences: Workflow, API surface, and dataset loading follow the
-    MATLAB paper-example helpfile. Examples 5 and 5b use the decoder and the
-    settings of MATLAB. Some figures are split or exist only in Python. Random
-    draws, GLM/decoder numerics, and matplotlib styling differ.
+  remaining_differences: Workflow, API surface, and dataset loading follow the MATLAB
+    paper-example helpfile. Examples 5 and 5b use the decoder and the settings of
+    MATLAB. Some figures are split or exist only in Python. Random draws, GLM/decoder
+    numerics, and matplotlib styling differ.
   python_sections: 29
   python_expected_figures: 29
   python_uses_figure_tracker: true
@@ -90,10 +90,12 @@ items:
   executable_in_ci: true
   current_run_group: helpfile_full
   fixture_backed: false
-  remaining_differences: The notebook now follows the MATLAB toolbox workflow on the
-    canonical `glm_data.mat` dataset with executable `Trial`, `ConfigColl`, and `Analysis`
-    calls; exact coefficients and plot styling still vary modestly because the Python
-    GLM backend differs from MATLAB.
+  remaining_differences: The notebook follows the MATLAB workflow on the canonical
+    `glm_data.mat` dataset with executable `Trial`, `ConfigColl`, and `Analysis` calls.
+    MATLAB's published page shows other coefficients and almost flat surfaces, because
+    nSTAT 1.4.0 to 1.8.0 count at most a million spike bins and this recording has
+    1.4 million; the results here agree with the page that MATLAB published before
+    (2013 to February 2026).
   python_sections: 9
   python_expected_figures: 4
   python_uses_figure_tracker: true
@@ -163,11 +165,13 @@ items:
   executable_in_ci: true
   current_run_group: helpfile_full
   fixture_backed: false
-  remaining_differences: The notebook now reproduces the dataset-backed lag search,
-    stimulus-effect, and history-effect workflow with real figures; exact KS traces
-    and coefficient values still vary modestly from MATLAB because the Python GLM
-    backend and plotting defaults are different.
-  python_sections: 7
+  remaining_differences: The notebook runs the helpfile's own steps on the same recording;
+    stimulus lag (119 ms), AIC and BIC agree with the published page. KS statistics
+    change from run to run in both toolboxes, because the correction for discrete
+    time draws random numbers. MATLAB's page marks and uses one history window fewer
+    than AIC and BIC choose (7 instead of 8), because its index starts at the second
+    model.
+  python_sections: 8
   python_expected_figures: 10
   python_uses_figure_tracker: true
   python_has_finalize_call: true
@@ -178,7 +182,7 @@ items:
   matlab_repo_root: ../nSTAT
   matlab_sections: 8
   matlab_published_figures: 10
-  section_delta: -1
+  section_delta: 0
   figure_delta: 0
 - topic: HippocampalPlaceCellExample
   source_matlab: HippocampalPlaceCellExample.mlx
@@ -265,7 +269,7 @@ items:
   executable_in_ci: true
   current_run_group: helpfile_full
   fixture_backed: false
-  remaining_differences: Mirrors the MATLAB helpfile section order and all 13 published
+  remaining_differences: Mirrors the MATLAB helpfile section order and all seven published
     figures with a native Python network simulator and MATLAB-style `Analysis` workflow.
     Only inherent NumPy vs Simulink random streams differ.
   python_sections: 10

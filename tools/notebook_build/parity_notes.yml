@@ -19,7 +19,7 @@ notes:
   file: notebooks/AnalysisExamples2.ipynb
   source_matlab: AnalysisExamples2.mlx
   fidelity_status: exact
-  remaining_differences: The notebook now follows the MATLAB toolbox workflow on the canonical `glm_data.mat` dataset with executable `Trial`, `ConfigColl`, and `Analysis` calls; exact coefficients and plot styling still vary modestly because the Python GLM backend differs from MATLAB.
+  remaining_differences: The notebook follows the MATLAB workflow on the canonical `glm_data.mat` dataset with executable `Trial`, `ConfigColl`, and `Analysis` calls. MATLAB's published page shows other coefficients and almost flat surfaces, because nSTAT 1.4.0 to 1.8.0 count at most a million spike bins and this recording has 1.4 million; the results here agree with the page that MATLAB published before (2013 to February 2026).
 - topic: DecodingExample
   file: notebooks/DecodingExample.ipynb
   source_matlab: DecodingExample.mlx
@@ -34,7 +34,7 @@ notes:
   file: notebooks/ExplicitStimulusWhiskerData.ipynb
   source_matlab: ExplicitStimulusWhiskerData.mlx
   fidelity_status: high_fidelity
-  remaining_differences: The notebook now reproduces the dataset-backed lag search, stimulus-effect, and history-effect workflow with real figures; exact KS traces and coefficient values still vary modestly from MATLAB because the Python GLM backend and plotting defaults are different.
+  remaining_differences: "The notebook runs the helpfile's own steps on the same recording; stimulus lag (119 ms), AIC and BIC agree with the published page. KS statistics change from run to run in both toolboxes, because the correction for discrete time draws random numbers. MATLAB's page marks and uses one history window fewer than AIC and BIC choose (7 instead of 8), because its index starts at the second model."
 - topic: HippocampalPlaceCellExample
   file: notebooks/HippocampalPlaceCellExample.ipynb
   source_matlab: HippocampalPlaceCellExample.mlx
@@ -54,7 +54,7 @@ notes:
   file: notebooks/NetworkTutorial.ipynb
   source_matlab: NetworkTutorial.mlx
   fidelity_status: exact
-  remaining_differences: Mirrors the MATLAB helpfile section order and all 13 published figures with a native Python network simulator and MATLAB-style `Analysis` workflow. Only inherent NumPy vs Simulink random streams differ.
+  remaining_differences: Mirrors the MATLAB helpfile section order and all seven published figures with a native Python network simulator and MATLAB-style `Analysis` workflow. Only inherent NumPy vs Simulink random streams differ.
 - topic: ValidationDataSet
   file: notebooks/ValidationDataSet.ipynb
   source_matlab: ValidationDataSet.mlx
