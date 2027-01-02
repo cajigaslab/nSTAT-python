@@ -10,8 +10,8 @@ from scipy.io import loadmat
 
 from .analysis import psth
 from .data_manager import ensure_example_data
-from .decoding_algorithms import DecodingAlgorithms
 from .glm import fit_poisson_glm
+from .paper_examples_full import run_experiment5
 from .simulation import simulate_poisson_from_rate
 from .zernike import zernike_basis_from_cartesian
 
@@ -216,43 +216,6 @@ def run_experiment4(data_dir: Path, *, return_payload: bool = False) -> Summary 
     return summary, payload
 
 
-def run_experiment5(seed: int = 11, *, return_payload: bool = False) -> Summary | tuple[Summary, Payload]:
-    rng = np.random.default_rng(seed)
-
-    dt = 0.001
-    time = np.arange(0.0, 1.0 + dt, dt)
-    stim = np.sin(2.0 * np.pi * 2.0 * time)
-
-    n_cells = 20
-    spikes = np.zeros((time.shape[0], n_cells), dtype=float)
-    for i in range(n_cells):
-        b1 = rng.standard_normal()
-        b0 = np.log(10.0 * dt) + rng.standard_normal()
-        eta = b1 * stim + b0
-        p = np.exp(eta)
-        p = p / (1.0 + p)
-        spikes[:, i] = (rng.random(time.shape[0]) < p).astype(float)
-
-    decoded = DecodingAlgorithms.linear_decode(spikes, stim)
-    rmse = float(np.sqrt(np.mean((decoded["decoded"] - stim) ** 2)))
-
-    summary: Summary = {
-        "num_cells": float(n_cells),
-        "decode_rmse": rmse,
-    }
-    if not return_payload:
-        return summary
-
-    payload: Payload = {
-        "time_s": time,
-        "stimulus": stim,
-        "decoded": np.asarray(decoded["decoded"], dtype=float),
-        "ci_low": np.asarray(decoded["ci"][:, 0], dtype=float),
-        "ci_high": np.asarray(decoded["ci"][:, 1], dtype=float),
-    }
-    return summary, payload
-
-
 def run_paper_examples(
     repo_root: Path, *, return_plot_data: bool = False
 ) -> Results | tuple[Results, PlotPayloads]:
@@ -399,7 +362,7 @@ def _save_paper_example_plots(plot_payloads: PlotPayloads, plots_dir: Path) -> l
     ax.plot(e5["time_s"], e5["stimulus"], color="#0072BD", lw=1.8, label="True stimulus")
     ax.plot(e5["time_s"], e5["decoded"], color="#D95319", lw=1.5, label="Decoded stimulus")
     ax.fill_between(e5["time_s"], e5["ci_low"], e5["ci_high"], color="#D95319", alpha=0.2, label="95% CI")
-    ax.set_title("Experiment 5: Linear Decoding of Simulated Stimulus")
+    ax.set_title("Experiment 5: Point-Process Decoding of Simulated Stimulus")
     ax.set_xlabel("Time (s)")
     ax.set_ylabel("Stimulus (a.u.)")
     ax.grid(alpha=0.3)

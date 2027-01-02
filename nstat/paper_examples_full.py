@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 from scipy.io import loadmat
 from scipy.signal import correlate, correlation_lags
+from scipy.special import expit
 
 from .analysis import psth
 from .data_manager import ensure_example_data
@@ -715,90 +716,175 @@ def run_experiment4(data_dir: Path, *, return_payload: bool = False) -> dict[str
 def run_experiment5(
     seed: int = 11, n_cells: int = 20, *, return_payload: bool = False
 ) -> dict[str, float] | tuple[dict[str, float], dict[str, object]]:
+    """Decode a one-dimensional stimulus with the point-process adaptive filter.
+
+    Example 5 of MATLAB ``nSTATPaperExamples.m``: a 2 Hz sine drives a population
+    of cells with ``logit(p) = b0 + b1 * stimulus``, and ``PPDecodeFilterLinear``
+    decodes it from the spikes, knowing ``b0`` and ``b1``.
+
+    Parameters
+    ----------
+    seed : int
+        Seed of the random numbers.
+    n_cells : int
+        Number of cells.
+    return_payload : bool
+        Also return the arrays behind the figures.
+
+    Returns
+    -------
+    summary : dict of str to float
+        ``num_cells`` and ``decode_rmse``, the RMS error of the decoded stimulus
+        (the stimulus itself has an RMS of 0.71).
+    payload : dict of str to object
+        Only with ``return_payload``.  ``ci_low`` and ``ci_high`` are the 95%
+        confidence band from the variance of the filter.
+    """
+    n_cells = int(n_cells)
+    if n_cells < 1:
+        raise ValueError("n_cells must be >= 1")
     rng = np.random.default_rng(seed)
     dt = 0.001
     time = np.arange(0.0, 1.0 + dt, dt)
     stim = np.sin(2.0 * np.pi * 2.0 * time)
 
-    n_cells = int(n_cells)
-    if n_cells < 1:
-        raise ValueError("n_cells must be >= 1")
-    spikes = np.zeros((time.shape[0], n_cells), dtype=float)
-    cif_rates = np.zeros((time.shape[0], n_cells), dtype=float)
-    for i in range(n_cells):
-        b1 = rng.normal(1.0, 0.5)
-        b0 = np.log(10.0 * dt) + rng.normal(0.0, 0.3)
-        eta = b1 * stim + b0
-        p = np.exp(eta)
-        p = p / (1.0 + p)
-        cif_rates[:, i] = p / dt
-        spikes[:, i] = (rng.random(time.shape[0]) < p).astype(float)
+    b1 = rng.standard_normal(n_cells)
+    b0 = np.log(10.0 * dt) + rng.standard_normal(n_cells)
+    beta = b1[None, :]
+    dN = _simulate_binomial_spikes(stim[None, :], b0, beta, rng)
 
-    decoded = DecodingAlgorithms.linear_decode(spikes, stim)
-    rmse = float(np.sqrt(np.mean((decoded["decoded"] - stim) ** 2)))
-    summary = {"num_cells": float(n_cells), "decode_rmse": rmse}
+    # As in MATLAB: a random walk whose variance is the SD of the steps of the
+    # stimulus, and x0 and Pi0 left at zero.
+    Q = np.std(np.diff(stim), ddof=1)
+    _, _, x_u, W_u, *_ = DecodingAlgorithms.PPDecodeFilterLinear(1.0, Q, dN, b0, beta, "binomial", dt)
+    decoded = x_u[0]
+    half_width = 1.96 * np.sqrt(W_u[0, 0])
+
+    summary = {
+        "num_cells": float(n_cells),
+        "decode_rmse": float(np.sqrt(np.mean((decoded - stim) ** 2))),
+    }
     if not return_payload:
         return summary
     payload = {
         "time_s": time,
         "stimulus": stim,
-        "spikes": spikes,
-        "cif_rates": cif_rates,
-        "decoded": np.asarray(decoded["decoded"], dtype=float),
-        "ci_low": np.asarray(decoded["ci"][:, 0], dtype=float),
-        "ci_high": np.asarray(decoded["ci"][:, 1], dtype=float),
+        "spikes": dN.T,
+        "cif_rates": expit(b0[:, None] + beta.T @ stim[None, :]).T / dt,
+        "decoded": decoded,
+        "ci_low": decoded - half_width,
+        "ci_high": decoded + half_width,
     }
     return summary, payload
 
 
 def run_experiment5b(
-    seed: int = 19, n_cells: int = 30, *, return_payload: bool = False
+    seed: int = 19, n_cells: int = 20, n_sims: int = 20, *, return_payload: bool = False
 ) -> dict[str, float] | tuple[dict[str, float], dict[str, object]]:
-    rng = np.random.default_rng(seed)
+    """Decode a reach with and without knowledge of its target.
 
-    dt = 0.01
-    time = np.arange(0.0, 20.0 + dt, dt)
-    x_true = 0.25 * np.sin(2.0 * np.pi * 0.15 * time)
-    y_true = 0.20 * np.cos(2.0 * np.pi * 0.10 * time)
-    vx = np.gradient(x_true, dt)
-    vy = np.gradient(y_true, dt)
+    Example 5b of MATLAB ``nSTATPaperExamples.m``: the hand reaches from the
+    origin to (-35, 20) cm in 2 s.  Each simulation draws a new population of
+    cells that fire with the velocity of the hand.  ``PPDecodeFilterLinear``
+    decodes its spikes twice: with the target (goal-directed, Srinivasan et al.
+    2006) and without it (free, Eden et al. 2004).
 
-    n_cells = int(n_cells)
+    Parameters
+    ----------
+    seed : int
+        Seed of the random numbers.
+    n_cells : int
+        Cells in each population.
+    n_sims : int
+        Number of populations.
+    return_payload : bool
+        Also return the arrays behind the figures.
+
+    Returns
+    -------
+    summary : dict of str to float
+        RMS errors of the position in metres, over all populations:
+        ``decode_rmse_x`` and ``decode_rmse_y`` for the free decode,
+        ``decode_rmse_x_goal`` and ``decode_rmse_y_goal`` with the target.
+    payload : dict of str to object
+        Only with ``return_payload``.  ``decoded_goal`` and ``decoded_free`` are
+        ``(n_sims, 4, time)`` arrays of x, y, vx and vy in metres and seconds;
+        ``decoded_goal_sd`` and ``decoded_free_sd`` are the standard deviations
+        from the filter.  ``spikes``, ``cif_rates``, ``dx_goal``, ``dy_goal``,
+        ``dx_free`` and ``dy_free`` belong to the first population.
+    """
+    n_cells, n_sims = int(n_cells), int(n_sims)
     if n_cells < 1:
         raise ValueError("n_cells must be >= 1")
-    spikes = np.zeros((time.shape[0], n_cells), dtype=float)
-    for i in range(n_cells):
-        wx = rng.normal(0.0, 1.0)
-        wy = rng.normal(0.0, 1.0)
-        b0 = -3.0 + rng.normal(0.0, 0.2)
-        eta = b0 + 3.0 * wx * vx + 3.0 * wy * vy
-        p = 1.0 / (1.0 + np.exp(-np.clip(eta, -20.0, 20.0)))
-        spikes[:, i] = (rng.random(time.shape[0]) < p).astype(float)
+    if n_sims < 1:
+        raise ValueError("n_sims must be >= 1")
+    rng = np.random.default_rng(seed)
 
-    goal_cells = max(n_cells // 2, 1)
-    dx_goal = DecodingAlgorithms.linear_decode(spikes[:, :goal_cells], x_true)["decoded"]
-    dy_goal = DecodingAlgorithms.linear_decode(spikes[:, :goal_cells], y_true)["decoded"]
-    dx_free = DecodingAlgorithms.linear_decode(spikes, x_true)["decoded"]
-    dy_free = DecodingAlgorithms.linear_decode(spikes, y_true)["decoded"]
+    delta = 0.001
+    duration = 2.0
+    time = np.linspace(0.0, duration, round(duration / delta) + 1)
+    n_t = time.size
+    A = np.eye(4)
+    A[0, 2] = A[1, 3] = delta
+    reach = np.array([0.0, 0.0, -0.35, 0.20])  # drives the velocity
+    X = np.zeros((4, n_t), dtype=float)
+    for t in range(n_t - 1):
+        push = delta / 2.0 * (np.pi / duration) ** 2 * np.cos(np.pi * time[t + 1] / duration)
+        X[:, t + 1] = A @ X[:, t] + push * reach
+
+    Q = 100.0 * np.diag(np.var(np.diff(X, axis=1), axis=1, ddof=1))
+    x0, yT = X[:, 0], X[:, -1]
+    Pi0 = PiT = 1e-6 * np.eye(4)
+
+    goal = np.zeros((n_sims, 4, n_t), dtype=float)
+    free, goal_sd, free_sd = np.zeros_like(goal), np.zeros_like(goal), np.zeros_like(goal)
+    for sim in range(n_sims):
+        tuning = 10.0 * (rng.random((n_cells, 2)) - 0.5)
+        mu = np.log(10.0 * delta) + rng.standard_normal(n_cells)
+        beta = np.vstack([np.zeros((2, n_cells)), tuning.T])
+        dN = _simulate_binomial_spikes(X, mu, beta, rng)
+        if sim == 0:
+            spikes = dN.T
+            cif_rates = expit(mu[:, None] + beta.T @ X).T / delta
+
+        _, _, goal[sim], W_goal, *_ = DecodingAlgorithms.PPDecodeFilterLinear(
+            A, Q, dN, mu, beta, "binomial", delta, None, None, x0, Pi0, yT, PiT
+        )
+        _, _, free[sim], W_free, *_ = DecodingAlgorithms.PPDecodeFilterLinear(
+            A, Q, dN, mu, beta, "binomial", delta, None, None, x0
+        )
+        goal_sd[sim] = np.sqrt(np.diagonal(W_goal).T)
+        free_sd[sim] = np.sqrt(np.diagonal(W_free).T)
+
+    rmse_goal = np.sqrt(np.mean((goal - X) ** 2, axis=(0, 2)))
+    rmse_free = np.sqrt(np.mean((free - X) ** 2, axis=(0, 2)))
     summary = {
         "num_cells": float(n_cells),
-        "num_samples": float(time.shape[0]),
-        "decode_rmse_x": float(np.sqrt(np.mean((dx_free - x_true) ** 2))),
-        "decode_rmse_y": float(np.sqrt(np.mean((dy_free - y_true) ** 2))),
+        "num_samples": float(n_t),
+        "num_simulations": float(n_sims),
+        "decode_rmse_x": float(rmse_free[0]),
+        "decode_rmse_y": float(rmse_free[1]),
+        "decode_rmse_x_goal": float(rmse_goal[0]),
+        "decode_rmse_y_goal": float(rmse_goal[1]),
     }
     if not return_payload:
         return summary
     payload = {
         "time_s": time,
-        "x_true": x_true,
-        "y_true": y_true,
-        "vx_true": vx,
-        "vy_true": vy,
+        "x_true": X[0],
+        "y_true": X[1],
+        "vx_true": X[2],
+        "vy_true": X[3],
+        "decoded_goal": goal,
+        "decoded_free": free,
+        "decoded_goal_sd": goal_sd,
+        "decoded_free_sd": free_sd,
         "spikes": spikes,
-        "dx_goal": np.asarray(dx_goal, dtype=float),
-        "dy_goal": np.asarray(dy_goal, dtype=float),
-        "dx_free": np.asarray(dx_free, dtype=float),
-        "dy_free": np.asarray(dy_free, dtype=float),
+        "cif_rates": cif_rates,
+        "dx_goal": goal[0, 0],
+        "dy_goal": goal[0, 1],
+        "dx_free": free[0, 0],
+        "dy_free": free[0, 1],
     }
     return summary, payload
 
@@ -901,7 +987,7 @@ def _load_hybrid_fixture(repo_root: Path) -> dict[str, object]:
     }
 
 
-def _hybrid_simulate_binomial_spikes(
+def _simulate_binomial_spikes(
     xState: np.ndarray,
     muCoeffs: np.ndarray,
     beta: np.ndarray,
@@ -916,7 +1002,7 @@ def _hybrid_simulate_binomial_spikes(
 
     Parameters
     ----------
-    xState : (ns, T) array — kinematic state (position + velocity + accel).
+    xState : (ns, T) array — stimulus or kinematic state.
     muCoeffs : (C,) array — baseline log-odds per cell.
     beta : (ns, C) array — per-state-dim tuning per cell.
     rng : numpy Generator.
@@ -982,7 +1068,7 @@ def run_experiment6(
     beta_full[2, :] = 10.0 * (rng.random(n_cells) - 0.5)  # vx tuning
     beta_full[3, :] = 10.0 * (rng.random(n_cells) - 0.5)  # vy tuning
 
-    dN = _hybrid_simulate_binomial_spikes(X, muCoeffs, beta_full, rng, delta=delta)
+    dN = _simulate_binomial_spikes(X, muCoeffs, beta_full, rng, delta=delta)
 
     # Initial / target conditions per mode, as in MATLAB.  The hand reaches the
     # target when the movement ends.  Only the movement mode has the target: a
@@ -998,7 +1084,7 @@ def run_experiment6(
     mu0 = np.array([0.5, 0.5])
 
     # Goal-directed hybrid decode (with target)
-    S_est, X_est, _, MU_est, _, _, _ = DecodingAlgorithms.PPHybridFilterLinear(
+    S_est, X_est, W_est, MU_est, _, _, _ = DecodingAlgorithms.PPHybridFilterLinear(
         A_models,
         Q_models,
         p_ij,
@@ -1046,6 +1132,7 @@ def run_experiment6(
     S_est = np.pad(S_est.astype(float), afterTarget, constant_values=np.nan)
     X_est = np.pad(X_est, ((0, 0), afterTarget), constant_values=np.nan)
     MU_est = np.pad(MU_est, ((0, 0), afterTarget), constant_values=np.nan)
+    SD_est = np.pad(np.sqrt(np.diagonal(W_est).T), ((0, 0), afterTarget), constant_values=np.nan)
     payload = {
         "time_s": time,
         "x_pos": X[0, :],
@@ -1060,6 +1147,8 @@ def run_experiment6(
         "decoded_y": X_est[1, :],
         "decoded_vx": X_est[2, :],
         "decoded_vy": X_est[3, :],
+        "decoded_x_sd": SD_est[0, :],  # from the covariance of the filter
+        "decoded_y_sd": SD_est[1, :],
         "decoded_x_free": X_estNT[0, :],
         "decoded_y_free": X_estNT[1, :],
         "decoded_vx_free": X_estNT[2, :],

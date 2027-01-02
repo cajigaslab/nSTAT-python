@@ -1,5 +1,27 @@
 # Release Notes
 
+## Unreleased
+
+**Fixed** (notebook `nSTATPaperExamples`; `run_experiment5`, `run_experiment5b`
+and `run_experiment6`)
+
+- Examples 5 and 5b decode with the point-process adaptive filter
+  `PPDecodeFilterLinear`, as in MATLAB. They fitted a linear regression to the
+  true signal and tested it on the same samples. In 40 simulated populations of
+  Example 5 the RMS error is 0.19 to 0.45 with the filter and 0.55 to 0.69 with
+  the regression; the stimulus itself has an RMS of 0.71.
+- Example 5b decodes the same reach as MATLAB, with and without its target, for
+  20 simulated populations. Before, the hand followed another path, and the
+  "goal" decode used half of the cells and no target. The RMS errors in x and y
+  are 1.0 and 0.5 cm with the target and 2.5 and 3.0 cm without it. Before, they
+  were as large as the movement itself. `run_experiment5b` has a new argument
+  `n_sims`, 20 instead of 30 cells by default, and more results.
+- The 95% band of the hybrid example comes from the covariance of the filter. It
+  had the same width everywhere, taken from the error of the decode.
+
+The script `examples/paper/example05_decoding_ppaf_pphf.py` used the filters
+already and has not changed.
+
 ## v0.8.0 — 2026-12-31
 
 Corrected state-space GLM. **Results change. Run your fits again if you used

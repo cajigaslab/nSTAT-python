@@ -613,8 +613,8 @@ def build_example05_univariate_decoding(summary: dict[str, object], payload: dic
 def build_example05_reach_setup(summary: dict[str, object], payload: dict[str, object]) -> plt.Figure:
     e5b = payload["experiment5b"]
     spikes = np.asarray(e5b["spikes"], dtype=float)
-    x_true = np.asarray(e5b["x_true"], dtype=float)
-    y_true = np.asarray(e5b["y_true"], dtype=float)
+    x_true = 100.0 * np.asarray(e5b["x_true"], dtype=float)
+    y_true = 100.0 * np.asarray(e5b["y_true"], dtype=float)
 
     fig, (ax_path, ax_pop) = plt.subplots(1, 2, figsize=(11.6, 4.8))
     ax_path.plot(x_true, y_true, color="black", linewidth=1.6)
@@ -635,12 +635,12 @@ def build_example05_reach_setup(summary: dict[str, object], payload: dict[str, o
 
 def build_example05_goal_vs_free(summary: dict[str, object], payload: dict[str, object]) -> plt.Figure:
     e5b = payload["experiment5b"]
-    x_true = np.asarray(e5b["x_true"], dtype=float)
-    y_true = np.asarray(e5b["y_true"], dtype=float)
-    dx_goal = np.asarray(e5b["dx_goal"], dtype=float)
-    dy_goal = np.asarray(e5b["dy_goal"], dtype=float)
-    dx_free = np.asarray(e5b["dx_free"], dtype=float)
-    dy_free = np.asarray(e5b["dy_free"], dtype=float)
+    x_true = 100.0 * np.asarray(e5b["x_true"], dtype=float)
+    y_true = 100.0 * np.asarray(e5b["y_true"], dtype=float)
+    dx_goal = 100.0 * np.asarray(e5b["dx_goal"], dtype=float)
+    dy_goal = 100.0 * np.asarray(e5b["dy_goal"], dtype=float)
+    dx_free = 100.0 * np.asarray(e5b["dx_free"], dtype=float)
+    dy_free = 100.0 * np.asarray(e5b["dy_free"], dtype=float)
 
     fig, axes = plt.subplots(2, 2, figsize=(11.6, 7.4))
     axes[0, 0].plot(x_true, y_true, color="black", linewidth=1.5, label="Actual")
