@@ -77,8 +77,8 @@ def __getattr__(name: str):
 
         return _nSTAT_Install
     if name == "run_full_paper_examples":
-        # Lazy: paper_examples_full imports scipy.signal (which pulls in
-        # scipy.stats) at module top; only pay for it when it is used.
+        # Lazy: paper_examples_full imports scipy.stats at module top;
+        # only pay for it when it is used.
         from .paper_examples_full import run_full_paper_examples as _run_full_paper_examples
 
         return _run_full_paper_examples

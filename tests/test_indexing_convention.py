@@ -195,8 +195,6 @@ ALLOWLIST: dict[tuple[str, str], str] = {
     # Time-recursive ensemble effects: ``spikes[i - 1, :]`` = previous time step.
     ("simulators.py", "ens_effect[0] = ensemble_kernel_arr[0] * float(spikes[i - 1, 1])"): "previous-timestep ensemble effect",
     ("simulators.py", "ens_effect[1] = ensemble_kernel_arr[1] * float(spikes[i - 1, 0])"): "previous-timestep ensemble effect",
-    # History covariates: lag values start at 1 (lag 0 = the spike itself).
-    ("paper_examples_full.py", "full_hist = _history_matrix(y_sel, list(range(1, int(candidate_q[-1]) + 1)))"): "history lags start at 1",
     # Lag iteration: lag values start at 1 (lag 0 = current step).
     ("decoding_algorithms.py", "for k in range(1, lag_count + 1):"): "lag values start at 1",
     # alignSubSignals merge loop: dimension 0 is handled before the loop,
