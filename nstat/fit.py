@@ -200,16 +200,17 @@ def _ksdiscrete(
             raise ValueError("random_values must match the number of inter-spike intervals")
 
     for r in range(rst.shape[0]):
+        # An interval starts in the bin after one spike and ends inside the
+        # bin of the next spike (MATLAB: ``qk(ind1+1:ind2-1)``, ``qk(ind2)``).
         ind1 = int(spike_indices[r])
         ind2 = int(spike_indices[r + 1])
-        last_idx = ind2 - 1
-        total = float(np.sum(qk[ind1:last_idx]))
-        qk_ind2 = float(qk[last_idx])
+        total = float(np.sum(qk[ind1 + 1:ind2]))
+        qk_ind2 = float(qk[ind2])
         delta = -(1.0 / qk_ind2) * np.log(1.0 - float(draws[r]) * (1.0 - np.exp(-qk_ind2)))
         if delta != 0.0:
             total += qk_ind2 * delta
         rst[r] = total
-        rstold[r] = float(np.sum(qk[ind1:ind2]))
+        rstold[r] = float(np.sum(qk[ind1 + 1:ind2 + 1]))
 
     rstsort = np.sort(rst)
     inrst = 1.0 / float(max(n_spikes - 1, 1))

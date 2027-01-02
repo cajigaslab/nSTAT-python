@@ -2488,6 +2488,27 @@ entries:
   upstream_issue: cajigaslab/nSTAT#150
   upstream_status: adopted-upstream
   resolved_in: 'cajigaslab/nSTAT@d03a848 (PR #150 merged 2026-12-31, v1.8.0)'
+- id: ksdiscrete-interval-one-bin-early
+  title: 'The KS test with the correction for discrete time took each interval one bin too early'
+  defect_class: Python port defect (fixed)
+  matlab_location: '`Analysis.m` `ksdiscrete` (read at `cajigaslab/nSTAT@d03a848`)'
+  matlab_behavior: >-
+    For two successive spikes in bins `ind1` and `ind2`: `total = sum(qk(ind1+1:ind2-1))`, and then a random part of
+    `qk(ind2)`, the bin of the second spike (Haslinger, Pipa and Brown 2010, Neural Comput 22(10):2477).
+  correct_behavior: As MATLAB.
+  python_implementation:
+  - 'The change to 0-based indices in v0.5.0 kept the bounds `qk[ind1:ind2 - 1]` and `qk[ind2 - 1]`, which are right only when
+    `ind1` and `ind2` count from 1. The interval began in the bin of the first spike and left out the bin of the second. This
+    changed every KS statistic and KS plot with the default `DTCorrection=1`, and the rescaled times behind the
+    autocorrelation and sequential-correlation plots. Coefficients, AIC and BIC do not depend on it.'
+  - 'The effect is small for a slowly changing rate and large where the rate changes from bin to bin. For simulated bursting
+    neurons the test rejected the true model in 69% of the runs; now it does in 4% (5% expected).'
+  - 'Fixed in `nstat/fit.py` `_ksdiscrete`. Checked with the MATLAB function itself, run in GNU Octave 8.4 with the same
+    random numbers: the results agree to 2e-15. Tests: `tests/test_ksdiscrete_bins.py`.'
+  fixture_impact: 'none. `ksdiscrete_exactness.mat` did not show it: both of its intervals are infinite, with any bounds. The
+    other fixtures switch the correction off'
+  discovered: comparison with the MATLAB source / 2027-01-02
+  upstream_status: n/a
 checklist: "## Reviewer checklist for parity-affecting PRs\n\n- [ ] Every modified\
   \ gold fixture has a defects-ledger entry\n- [ ] Every \"MATLAB does X but I changed\
   \ Python to do Y\" claim has a citation\n- [ ] No silent fixture refresh (every\

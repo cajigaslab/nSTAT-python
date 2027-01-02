@@ -1486,6 +1486,22 @@ Schema for each entry:
 
 ---
 
+### Python port defect (fixed): The KS test with the correction for discrete time took each interval one bin too early
+
+- **MATLAB location:** `Analysis.m` `ksdiscrete` (read at `cajigaslab/nSTAT@d03a848`)
+- **Defect class:** Python port defect (fixed)
+- **MATLAB behavior:** For two successive spikes in bins `ind1` and `ind2`: `total = sum(qk(ind1+1:ind2-1))`, and then a random part of `qk(ind2)`, the bin of the second spike (Haslinger, Pipa and Brown 2010, Neural Comput 22(10):2477).
+- **Correct behavior:** As MATLAB.
+- **Python implementation:**
+  - The change to 0-based indices in v0.5.0 kept the bounds `qk[ind1:ind2 - 1]` and `qk[ind2 - 1]`, which are right only when `ind1` and `ind2` count from 1. The interval began in the bin of the first spike and left out the bin of the second. This changed every KS statistic and KS plot with the default `DTCorrection=1`, and the rescaled times behind the autocorrelation and sequential-correlation plots. Coefficients, AIC and BIC do not depend on it.
+  - The effect is small for a slowly changing rate and large where the rate changes from bin to bin. For simulated bursting neurons the test rejected the true model in 69% of the runs; now it does in 4% (5% expected).
+  - Fixed in `nstat/fit.py` `_ksdiscrete`. Checked with the MATLAB function itself, run in GNU Octave 8.4 with the same random numbers: the results agree to 2e-15. Tests: `tests/test_ksdiscrete_bins.py`.
+- **Fixture impact:** none. `ksdiscrete_exactness.mat` did not show it: both of its intervals are infinite, with any bounds. The other fixtures switch the correction off
+- **Discovered:** comparison with the MATLAB source / 2027-01-02
+- **Upstream status:** n/a
+
+---
+
 ## Reviewer checklist for parity-affecting PRs
 
 - [ ] Every modified gold fixture has a defects-ledger entry
