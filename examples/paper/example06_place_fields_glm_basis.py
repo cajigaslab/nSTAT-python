@@ -135,10 +135,8 @@ def _fit_basis_glm(pts: np.ndarray, n_grid: int = 24):
     # The tensor-product B-spline basis is a partition of unity (rows sum
     # to 1), so adding a separate intercept column makes the design rank-
     # deficient — every basis coefficient is identifiable in absolute log-
-    # rate terms.  Drop the intercept and use a small L2 ridge for stability.
-    # The unpenalized Newton-IRLS in fit_poisson_glm can overshoot from a
-    # zero start when many cells are nearly empty; a moderate diagonal L2
-    # damps the early steps without meaningfully biasing the converged fit.
+    # rate terms.  Drop the intercept and use a small L2 ridge, which steadies
+    # the coefficients where there are only few events.
     glm = fit_poisson_glm(
         B, counts, offset=offset, include_intercept=False, l2=0.3,
         max_iter=300,
