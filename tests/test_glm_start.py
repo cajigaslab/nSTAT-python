@@ -14,7 +14,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from nstat.analysis import Analysis
+from nstat.analysis import _MATLAB_GLMFIT_POISSON_ETA_BOUND, Analysis
 from nstat.glm import fit_poisson_glm
 
 DT = 0.001
@@ -77,3 +77,29 @@ def test_analysis_glmfit_finds_very_large_counts() -> None:
 def test_negative_counts_are_refused() -> None:
     with pytest.raises(ValueError, match="non-negative"):
         fit_poisson_glm(np.zeros((3, 0)), [1.0, -1.0, 0.0])
+
+
+def test_a_covariate_without_spikes_does_not_keep_the_fit_going() -> None:
+    """Its coefficient goes to minus infinity; the others are those of the remaining bins."""
+    x, y = _whisker_like_data()
+    silent = np.arange(y.size) % 20 == 0
+    y[silent] = 0.0
+    options = {"l2": 0.0, "eta_bound": _MATLAB_GLMFIT_POISSON_ETA_BOUND}
+    fit = fit_poisson_glm(np.column_stack([x, silent]), y, **options)
+    rest = fit_poisson_glm(x[~silent], y[~silent], **options)
+
+    assert fit.converged
+    assert fit.n_iter < 60
+    assert fit.coefficients[2] < -30.0
+    np.testing.assert_allclose(fit.coefficients[:2], rest.coefficients, rtol=1e-9)
+    assert fit.intercept == pytest.approx(rest.intercept, rel=1e-9)
+
+
+def test_fit_converges_for_a_covariate_in_small_units() -> None:
+    """Coefficients of a million never change by less than 1e-8 a step: rounding alone is more."""
+    x, y = _whisker_like_data()
+    fit = fit_poisson_glm(x, y, l2=0.0)
+    small_units = fit_poisson_glm(x * 1e-6, y, l2=0.0)
+    assert small_units.converged
+    assert small_units.n_iter <= fit.n_iter
+    np.testing.assert_allclose(small_units.coefficients * 1e-6, fit.coefficients, rtol=1e-7)

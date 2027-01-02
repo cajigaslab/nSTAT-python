@@ -151,7 +151,9 @@ def fit_poisson_glm(
     max_iter : int, default 120
         Maximum number of Newton iterations.
     tol : float, default 1e-8
-        Convergence tolerance on the L2 norm of the coefficient update.
+        Convergence tolerance on the L2 norm of the coefficient update.  The
+        fit also ends when an update can gain less than ``tol**2`` in
+        log-likelihood.
     eta_bound : float, default 20.0
         Clip bound for the linear predictor during the Newton iterations
         (a Python-only stability guard with no MATLAB counterpart at this
@@ -226,7 +228,9 @@ def fit_poisson_glm(
         step = _solve(hess_pos, grad)
 
         beta_next = beta + step
-        if np.linalg.norm(beta_next - beta, ord=2) < tol:
+        # grad @ step is twice the log-likelihood that the step can still gain.  It ends the fit when
+        # a covariate has no spike at all: its coefficient would go on towards minus infinity by 1 a step.
+        if np.linalg.norm(beta_next - beta, ord=2) < tol or float(grad @ step) < tol**2:
             beta = beta_next
             converged = True
             break
