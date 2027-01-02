@@ -1549,6 +1549,24 @@ Schema for each entry:
 
 ---
 
+### Python port defect (fixed): Fit results: evaluation on new data, validation, selected and merged models
+
+- **MATLAB location:** `FitResult.m` `evalLambda`, `computeValLambda`, `getSubsetFitResult`, `mergeResults`; `Analysis.m` `KSPlot` (read at `cajigaslab/nSTAT@d03a848`)
+- **Defect class:** Python port defect (fixed)
+- **MATLAB behavior:** `evalLambda` takes the coefficients in the order of the covariates and applies the logistic function for a binomial fit. The validation part is a `FitResult` of its own. `getSubsetFitResult` and `mergeResults` keep the KS statistics, and `DTCorrection` reaches the KS test.
+- **Correct behavior:** As MATLAB.
+- **Python implementation:**
+  - `evalLambda`, on data without history columns for a model with history, took the first covariate for the constant: 279 Hz where the model gives 13 Hz. For a binomial fit it left out the logistic function (59 Hz instead of 56 Hz).
+  - `computeValLambda` took the spikes from the start of the training window, so the log-likelihood of the validation part could rank the worse model first. `fit.validation` was always empty, and `plotValidation` drew nothing.
+  - `getSubsetFitResult` kept the rate of the first model for every selection (KS statistic 0.11 instead of 0.03). After it, and after `mergeResults`, `FitResSummary` showed a KS statistic of 0 for every model.
+  - `DTCorrection=0` had no effect: `RunAnalysisForNeuron` ignored it, and a stored result of the other setting was returned.
+  - Fixed in `nstat/fit.py` and `nstat/analysis.py`. Tests: `tests/test_fitresult_models.py`.
+- **Fixture impact:** none
+- **Discovered:** comparison with the MATLAB source / 2027-01-02
+- **Upstream status:** n/a
+
+---
+
 ## Reviewer checklist for parity-affecting PRs
 
 - [ ] Every modified gold fixture has a defects-ledger entry

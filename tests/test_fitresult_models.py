@@ -1,0 +1,110 @@
+"""Fit results with several models: validation data, selection, merging, new data."""
+
+from __future__ import annotations
+
+import matplotlib
+
+matplotlib.use("Agg")
+
+import matplotlib.pyplot as plt
+import numpy as np
+import pytest
+
+from nstat import (
+    Analysis,
+    ConfigColl,
+    Covariate,
+    CovColl,
+    FitResSummary,
+    Trial,
+    TrialConfig,
+    nspikeTrain,
+    nstColl,
+)
+from nstat.fit import FitResult
+
+DT = 0.001
+TIME = np.arange(10_001) * DT
+STIMULUS = np.sin(2 * np.pi * 0.7 * TIME)
+SPIKES = np.random.default_rng(0).random(TIME.size) < np.exp(-3.0 + STIMULUS)
+TERMS = [["Baseline", "mu"], ["Stimulus", "x"]]
+CONFIGS = [
+    TrialConfig(TERMS[:1], 1 / DT, [], name="constant"),
+    TrialConfig(TERMS, 1 / DT, [], name="stimulus"),
+    TrialConfig(TERMS, 1 / DT, [0.0, 0.002], name="history"),
+]
+
+
+def _fit(configs=CONFIGS, partition=(), **options) -> FitResult:
+    train = nspikeTrain(TIME[SPIKES], "1", 1 / DT, 0.0, TIME[-1], makePlots=-1)
+    covariates = [
+        Covariate(TIME, np.ones(TIME.size), "Baseline", "time", "s", "", ["mu"]),
+        Covariate(TIME, STIMULUS, "Stimulus", "time", "s", "mm", ["x"]),
+    ]
+    trial = Trial(nstColl([train]), CovColl(covariates))
+    if partition:
+        trial.setTrialPartition(list(partition))
+    return Analysis.RunAnalysisForNeuron(trial, 0, ConfigColl(configs), 0, **options)
+
+
+def _probability(fit: FitResult, model: int, stimulus: np.ndarray) -> np.ndarray:
+    """Spike probability per bin, with no history."""
+    coefficients = fit.b[model]
+    mass = np.exp(coefficients[0] + (coefficients[1] * stimulus if model else np.zeros(stimulus.size)))
+    return mass / (1 + mass) if fit.fitType[model] == "binomial" else mass
+
+
+@pytest.mark.parametrize("algorithm", ["GLM", "BNLRCG"])
+def test_validation_is_scored_on_the_spikes_of_its_own_window(algorithm) -> None:
+    fit = _fit(CONFIGS[:2], partition=(0.0, 5.0, 8.0), Algorithm=algorithm)
+    window = slice(5000, 8001)
+    expected = []
+    for model in range(2):
+        p = _probability(fit, model, STIMULUS[window])
+        expected.append(np.sum(np.where(SPIKES[window], np.log(p), np.log1p(-p))))
+
+    np.testing.assert_allclose(fit.computeValLambda()[1], expected, rtol=1e-10)
+    np.testing.assert_allclose(fit.validation.logLL, expected, rtol=1e-10)
+    assert expected[1] > expected[0] + 40
+    ks_constant, ks_stimulus = fit.validation.KSStats[:, 0]
+    assert ks_constant > 2 * ks_stimulus
+    fit.plotValidation()
+    plt.close("all")
+
+
+@pytest.mark.parametrize("algorithm", ["GLM", "BNLRCG"])
+def test_history_that_is_left_out_of_new_data_counts_as_zero(algorithm) -> None:
+    fit = _fit(Algorithm=algorithm)
+    stimulus = np.array([-1.0, 0.2, 0.9])
+    ones = np.ones(stimulus.size)
+    for model in (1, 2):
+        expected = _probability(fit, model, stimulus) / DT
+        np.testing.assert_allclose(fit.evalLambda(model, [ones, stimulus]), expected, rtol=1e-12)
+        np.testing.assert_allclose(fit.evalLambda(model, [stimulus]), expected, rtol=1e-12)
+
+
+@pytest.mark.parametrize("models", [[1], [2, 0], [1, 2]])
+def test_selected_models_keep_their_own_rate_and_ks_values(models) -> None:
+    fit = _fit(partition=(0.0, 5.0, 8.0))
+    subset = fit.getSubsetFitResult(models)
+    for part, whole in ((subset, fit), (subset.validation, fit.validation)):
+        np.testing.assert_array_equal(part.lambda_signal.data, whole.lambda_signal.data[:, models])
+        np.testing.assert_array_equal(FitResSummary(part).KSStats[0], whole.KSStats[models, 0])
+        for k, model in enumerate(models):
+            assert part.computeKSStats(k) == whole.computeKSStats(model)
+
+
+def test_merged_results_keep_their_ks_values() -> None:
+    first, second = _fit(CONFIGS[:1]), _fit(CONFIGS[1:])
+    summary = FitResSummary(first.mergeResults(second))
+    np.testing.assert_array_equal(summary.KSStats[0], np.concatenate([first.KSStats, second.KSStats])[:, 0])
+    np.testing.assert_array_equal(summary.withinConfInt[0], [0.0, 1.0, 1.0])
+
+
+def test_time_correction_of_the_ks_test_can_be_switched_off() -> None:
+    fit = _fit()
+    corrected = fit.KSStats.copy()
+    plain = _fit(DTCorrection=0).KSStats  # Without the correction nothing is drawn at random.
+    assert np.all(np.abs(plain - corrected) > 1e-6)
+    Analysis.KSPlot(fit, DTCorrection=0, makePlot=0)
+    np.testing.assert_array_equal(fit.KSStats, plain)

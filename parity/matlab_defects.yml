@@ -2573,6 +2573,28 @@ entries:
   fixture_impact: none. All recordings in the fixtures are short, at rates that are not rounded
   discovered: notebook AnalysisExamples2 / 2027-01-02
   upstream_status: not-fixed-upstream
+- id: fitresult-several-models-and-validation
+  title: 'Fit results: evaluation on new data, validation, selected and merged models'
+  defect_class: Python port defect (fixed)
+  matlab_location: '`FitResult.m` `evalLambda`, `computeValLambda`, `getSubsetFitResult`, `mergeResults`; `Analysis.m` `KSPlot` (read at
+    `cajigaslab/nSTAT@d03a848`)'
+  matlab_behavior: >-
+    `evalLambda` takes the coefficients in the order of the covariates and applies the logistic function for a binomial fit.
+    The validation part is a `FitResult` of its own. `getSubsetFitResult` and `mergeResults` keep the KS statistics, and
+    `DTCorrection` reaches the KS test.
+  correct_behavior: As MATLAB.
+  python_implementation:
+  - '`evalLambda`, on data without history columns for a model with history, took the first covariate for the constant: 279 Hz
+    where the model gives 13 Hz. For a binomial fit it left out the logistic function (59 Hz instead of 56 Hz).'
+  - '`computeValLambda` took the spikes from the start of the training window, so the log-likelihood of the validation part
+    could rank the worse model first. `fit.validation` was always empty, and `plotValidation` drew nothing.'
+  - '`getSubsetFitResult` kept the rate of the first model for every selection (KS statistic 0.11 instead of 0.03). After it, and
+    after `mergeResults`, `FitResSummary` showed a KS statistic of 0 for every model.'
+  - '`DTCorrection=0` had no effect: `RunAnalysisForNeuron` ignored it, and a stored result of the other setting was returned.'
+  - 'Fixed in `nstat/fit.py` and `nstat/analysis.py`. Tests: `tests/test_fitresult_models.py`.'
+  fixture_impact: none
+  discovered: comparison with the MATLAB source / 2027-01-02
+  upstream_status: n/a
 checklist: "## Reviewer checklist for parity-affecting PRs\n\n- [ ] Every modified\
   \ gold fixture has a defects-ledger entry\n- [ ] Every \"MATLAB does X but I changed\
   \ Python to do Y\" claim has a citation\n- [ ] No silent fixture refresh (every\

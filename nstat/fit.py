@@ -996,7 +996,7 @@ class FitResult:
         configs = ConfigCollection(
             [*(self.configs.configArray if self.configs is not None else []), *(other.configs.configArray if other.configs is not None else [])]
         )
-        return FitResult(
+        merged = FitResult(
             self.neuralSpikeTrain,
             [*self.covLabels, *other.covLabels],
             [*self.numHist, *other.numHist],
@@ -1015,6 +1015,19 @@ class FitResult:
             [*self.fitType, *other.fitType],
             fits=[*self.fits, *other.fits],
         )
+        merged._copy_diagnostics([(fit, idx) for fit in (self, other) for idx in range(fit.numResults)])
+        if self.validation is not None and other.validation is not None:
+            merged.validation = self.validation.mergeResults(other.validation)
+        return merged
+
+    def _copy_diagnostics(self, sources: Sequence[tuple[FitResult, int]]) -> None:
+        """Take the KS results of model k from *sources[k]*, a (fit result, model) pair."""
+        for k, (fit, idx) in enumerate(sources):
+            self.KSStats[k] = fit.KSStats[idx]
+            self.KSPvalues[k] = fit.KSPvalues[idx]
+            self.withinConfInt[k] = fit.withinConfInt[idx]
+            if idx in fit._diagnostic_cache:
+                self._diagnostic_cache[k] = fit._diagnostic_cache[idx]
 
     def getSubsetFitResult(self, subfits) -> "FitResult":
         """Return a new ``FitResult`` with only the selected fit indices (0-based)."""
@@ -1031,7 +1044,7 @@ class FitResult:
             [self.numHist[idx] for idx in zero_based],
             [self.histObjects[idx] for idx in zero_based],
             [self.ensHistObjects[idx] for idx in zero_based],
-            self.lambda_signal,
+            self.lambda_signal.getSubSignal(zero_based),
             [self.b[idx] for idx in zero_based],
             self.dev[zero_based],
             [self.stats[idx] for idx in zero_based],
@@ -1044,7 +1057,9 @@ class FitResult:
             [self.fitType[idx] for idx in zero_based],
             fits=[self.fits[idx] for idx in zero_based],
         )
-        subset.validation = self.validation
+        subset._copy_diagnostics([(self, idx) for idx in zero_based])
+        if self.validation is not None:
+            subset.validation = self.validation.getSubsetFitResult(zero_based)
         return subset
 
     def addParamsToFit(self, neuronNum, lambda_signal, b, dev, stats, AIC, BIC, logLL, configColl):
@@ -1115,7 +1130,8 @@ class FitResult:
                 "FitResult.computeValLambda: neuralSpikeTrain is empty "
                 "or has an unexpected type"
             )
-        y = _train.getSigRep().dataToMatrix().reshape(-1)
+        # The train of the fit covers the training window.
+        y = _train.getSigRep(delta, float(time_vec[0]), float(time_vec[-1])).dataToMatrix().reshape(-1)
         # Truncate or pad y to match validation lambda length
         n = min(y.size, lambda_data.shape[0])
         logLL_arr = np.zeros(self.numResults, dtype=float)
@@ -1205,9 +1221,11 @@ class FitResult:
             return self.neuralSpikeTrain[0]
         raise TypeError("FitResult does not contain a MATLAB-style neural spike train")
 
-    def _compute_diagnostics(self, fit_num: int = 0, *, dt_correction: int = 1) -> dict[str, np.ndarray | float]:
-        if fit_num in self._diagnostic_cache:
-            return self._diagnostic_cache[fit_num]
+    def _compute_diagnostics(self, fit_num: int = 0, *, dt_correction: int | None = None) -> dict[str, np.ndarray | float]:
+        cached = self._diagnostic_cache.get(fit_num)
+        if cached is not None and dt_correction in (None, cached["dt_correction"]):
+            return cached
+        dt_correction = 1 if dt_correction is None else int(dt_correction)
 
         time, rate_hz = self._lambda_series(fit_num)
         dt = float(np.median(np.diff(time))) if time.size > 1 else 1.0
@@ -1266,6 +1284,7 @@ class FitResult:
         else:
             coeff_labels = [f"b_{idx + 1}" for idx in range(coeffs.size)]
         diagnostics: dict[str, np.ndarray | float] = {
+            "dt_correction": dt_correction,
             "time": time,
             "rate_hz": rate_hz,
             "counts": counts,
@@ -1316,8 +1335,12 @@ class FitResult:
         self.invGausStats = {"X": gaussianized, "rhoSig": acf.tolist(), "confBoundSig": [acf_ci]}
         return diagnostics
 
-    def computeKSStats(self, fit_num: int = 0, *, dt_correction: int = 1) -> dict[str, float]:
-        """Return KS statistic, p-value, and within-CI flag for *fit_num*."""
+    def computeKSStats(self, fit_num: int = 0, *, dt_correction: int | None = None) -> dict[str, float]:
+        """Return KS statistic, p-value, and within-CI flag for *fit_num*.
+
+        *dt_correction* switches the correction for discrete time on (1) or
+        off (0).  By default it stays as it was for this model (at first, on).
+        """
         diag = self._compute_diagnostics(fit_num, dt_correction=dt_correction)
         return {
             "ks_stat": float(diag["ks_stat"]),
@@ -1385,7 +1408,13 @@ class FitResult:
         return residual
 
     def evalLambda(self, fit_num: int = 0, newData=None) -> np.ndarray:
-        """Evaluate λ(t) = exp(X·β) · sampleRate on *newData* (Matlab ``evalLambda``)."""
+        """Evaluate the rate of model *fit_num*, in spikes/s, on *newData* (Matlab ``evalLambda``).
+
+        *newData* is a matrix with one column, or a list with one array, for
+        each coefficient, in the order of the coefficients.  The last ones
+        may be left out when they are history terms; these then count as
+        zero.  The constant may be left out if it is the first coefficient.
+        """
         coeffs = self._rawCoeffs(fit_num)
         x = np.asarray(newData if newData is not None else [], dtype=float)
         if x.ndim == 0:
@@ -1396,18 +1425,17 @@ class FitResult:
             arrays = [np.asarray(item, dtype=float).reshape(-1) for item in newData]
             x = np.column_stack(arrays)
         n_hist = int(self.numHist[fit_num]) if fit_num < len(self.numHist) else 0
-        if x.shape[1] >= coeffs.size:
-            eta = x[:, : coeffs.size] @ coeffs
-        elif x.shape[1] >= max(coeffs.size - 1, 0):
-            eta = coeffs[0] + x[:, : coeffs.size - 1] @ coeffs[1:]
-        elif n_hist and x.shape[1] >= coeffs.size - n_hist:
-            eta = x[:, : coeffs.size - n_hist] @ coeffs[: coeffs.size - n_hist]
-        elif n_hist and x.shape[1] >= coeffs.size - n_hist - 1:
-            use = coeffs.size - n_hist - 1
-            eta = coeffs[0] + x[:, :use] @ coeffs[1 : use + 1]
-        else:
+        first_hist = coeffs.size - n_hist
+        # With one history term, all but one column means: no history.
+        if x.shape[1] == first_hist - 1 or (x.shape[1] == coeffs.size - 1 and n_hist != 1):
+            x = np.column_stack([np.ones(x.shape[0]), x])
+        used = min(x.shape[1], coeffs.size)
+        if used < first_hist:
             raise ValueError("newData does not align with the fitted coefficient count")
-        rate = np.exp(np.clip(eta, -20.0, 20.0)) * float(self.lambda_signal.sampleRate)
+        mass = np.exp(np.clip(x[:, :used] @ coeffs[:used], -20.0, 20.0))
+        if self.fitType[fit_num] == "binomial":
+            mass = mass / (1.0 + mass)
+        rate = mass * float(self.lambda_signal.sampleRate)
         return rate.reshape(np.asarray(newData[0] if isinstance(newData, list) else x[:, 0]).shape) if x.size else rate
 
     def computePlotParams(self, fit_num: int | None = None):

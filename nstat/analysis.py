@@ -293,6 +293,7 @@ class Analysis:
         algorithm: str = "GLM",
         l2: float = 0.0,
         max_iter: int = 120,
+        dt_correction: int = 1,
     ) -> FitResult:
         """Run GLM analysis for one neuron across all configurations.
 
@@ -315,11 +316,16 @@ class Analysis:
             L-2 regularisation strength.
         max_iter : int, default 120
             Maximum iterations for the GLM solver.
+        dt_correction : int, default 1
+            If ``1``, correct the KS test for discrete time.
 
         Returns
         -------
         FitResult
-            Fit result with KS statistics already populated.
+            Fit result with KS statistics already populated.  When the
+            trial has a validation window, ``validation`` holds the same
+            models with the rates, log-likelihoods and KS statistics of
+            that window.
         """
         if neuron_index < 0:
             raise IndexError("neuron_index must be >= 0")
@@ -427,28 +433,31 @@ class Analysis:
             distributions,
             fits=fits,
         )
-        # MATLAB returns fits with KS diagnostics already populated, and
-        # downstream summary classes read those cached fields directly.
-        # Compute KS stats for ALL fits (not just fit 1) so that history
-        # sweeps and multi-model comparisons have correct KS statistics.
         import warnings as _warnings
-        for _fit_i in range(fit_result.numResults):
-            try:
-                fit_result.computeKSStats(fit_num=_fit_i)
-            except (np.linalg.LinAlgError, ValueError, ZeroDivisionError,
-                    FloatingPointError, RuntimeWarning) as _ks_err:
-                _warnings.warn(
-                    f"KS statistic failed for fit {_fit_i}: "
-                    f"{type(_ks_err).__name__}: {_ks_err}",
-                    RuntimeWarning,
-                    stacklevel=2,
-                )
 
-        # Compute the conditional intensity on validation data when a
-        # validation partition is present (mirrors Matlab behaviour).
+        # MATLAB keeps the same models, evaluated on the validation window,
+        # in ``fitResults.validation``.
         if has_validation:
             try:
-                fit_result.computeValLambda()
+                lambda_validation, logLL_validation = fit_result.computeValLambda()
+                fit_result.validation = FitResult(
+                    spike_validation,
+                    labels,
+                    numHist,
+                    histObjects,
+                    ensHistObjects,
+                    lambda_validation,
+                    b,
+                    dev,
+                    stats,
+                    AIC,
+                    BIC,
+                    logLL_validation,
+                    config_collection,
+                    xvalData,
+                    xvalTime,
+                    distributions,
+                )
             except (np.linalg.LinAlgError, ValueError, ZeroDivisionError,
                     FloatingPointError) as _val_err:
                 _warnings.warn(
@@ -457,6 +466,23 @@ class Analysis:
                     RuntimeWarning,
                     stacklevel=2,
                 )
+
+        # MATLAB returns fits with KS diagnostics already populated, and
+        # downstream summary classes read those cached fields directly.
+        # Compute KS stats for ALL fits (not just fit 1) so that history
+        # sweeps and multi-model comparisons have correct KS statistics.
+        for _result in (fit_result, fit_result.validation):
+            for _fit_i in range(_result.numResults if _result is not None else 0):
+                try:
+                    _result.computeKSStats(fit_num=_fit_i, dt_correction=dt_correction)
+                except (np.linalg.LinAlgError, ValueError, ZeroDivisionError,
+                        FloatingPointError, RuntimeWarning) as _ks_err:
+                    _warnings.warn(
+                        f"KS statistic failed for fit {_fit_i}: "
+                        f"{type(_ks_err).__name__}: {_ks_err}",
+                        RuntimeWarning,
+                        stacklevel=2,
+                    )
 
         return fit_result
 
@@ -468,6 +494,7 @@ class Analysis:
         algorithm: str = "GLM",
         l2: float = 0.0,
         max_iter: int = 120,
+        dt_correction: int = 1,
     ) -> list[FitResult]:
         """Run GLM analysis for every unmasked neuron in the trial.
 
@@ -486,6 +513,8 @@ class Analysis:
             L-2 regularisation strength.
         max_iter : int, default 120
             Maximum iterations for the GLM solver.
+        dt_correction : int, default 1
+            If ``1``, correct the KS test for discrete time.
 
         Returns
         -------
@@ -513,6 +542,7 @@ class Analysis:
                     algorithm=algorithm,
                     l2=l2,
                     max_iter=max_iter,
+                    dt_correction=dt_correction,
                 )
             )
         return out
@@ -535,7 +565,7 @@ class Analysis:
         Algorithm : {'GLM', 'BNLRCG'}, default ``'GLM'``
             Regression algorithm.
         DTCorrection : int, default 1
-            Discrete-time KS correction flag (kept for API parity; unused).
+            If ``1``, correct the KS test for discrete time.
         batchMode : int, default 0
             Batch-mode flag (kept for API parity; unused).
 
@@ -544,9 +574,12 @@ class Analysis:
         FitResult or list of FitResult
             Single result when one neuron is specified, list otherwise.
         """
-        del DTCorrection, batchMode
+        del batchMode
         indices = _as_neuron_indices(tObj, neuronNumber)
-        fits = [Analysis.run_analysis_for_neuron(tObj, idx, configColl, algorithm=Algorithm) for idx in indices]
+        fits = [
+            Analysis.run_analysis_for_neuron(tObj, idx, configColl, algorithm=Algorithm, dt_correction=DTCorrection)
+            for idx in indices
+        ]
         if makePlot and len(fits) == 1:
             fits[0].plotResults()
         return fits[0] if len(fits) == 1 else fits
@@ -569,7 +602,7 @@ class Analysis:
         Algorithm : {'GLM', 'BNLRCG'}, default ``'GLM'``
             Regression algorithm.
         DTCorrection : int, default 1
-            Discrete-time KS correction flag (unused).
+            If ``1``, correct the KS test for discrete time.
         batchMode : int, default 0
             Batch-mode flag (unused).
 
@@ -578,8 +611,8 @@ class Analysis:
         FitResult or list of FitResult
             Single result when the trial has one neuron, list otherwise.
         """
-        del DTCorrection, batchMode
-        fits = Analysis.run_analysis_for_all_neurons(tObj, configs, algorithm=Algorithm)
+        del batchMode
+        fits = Analysis.run_analysis_for_all_neurons(tObj, configs, algorithm=Algorithm, dt_correction=DTCorrection)
         if makePlot and len(fits) == 1:
             fits[0].plotResults()
         return fits[0] if len(fits) == 1 else fits
@@ -946,9 +979,10 @@ class Analysis:
         Parameters
         ----------
         fitResults : FitResult
-            Fit result to compute KS statistics for.
+            Fit result to compute KS statistics for, for all its models and
+            for its validation data.
         DTCorrection : int, default 1
-            Discrete-time correction flag.
+            If ``1``, correct the KS test for discrete time.
         makePlot : int, default 1
             If ``1``, generate the KS plot.
 
@@ -957,7 +991,9 @@ class Analysis:
         list
             Plot handles (empty list when *makePlot* is ``0``).
         """
-        fitResults.computeKSStats(dt_correction=DTCorrection)
+        for result in (fitResults, fitResults.validation):
+            for fit_num in range(result.numResults if result is not None else 0):
+                result.computeKSStats(fit_num, dt_correction=DTCorrection)
         return fitResults.KSPlot() if makePlot else []
 
     @staticmethod
