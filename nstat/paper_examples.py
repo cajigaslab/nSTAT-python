@@ -11,6 +11,7 @@ from scipy.io import loadmat
 from .analysis import psth
 from .data_manager import ensure_example_data
 from .glm import fit_poisson_glm
+from .paper_examples_full import run_experiment2 as _run_experiment2_full
 from .paper_examples_full import run_experiment5
 from .simulation import simulate_poisson_from_rate
 from .zernike import zernike_basis_from_cartesian
@@ -36,13 +37,6 @@ def _aic_bic(log_likelihood: float, n_obs: int, n_params: int) -> tuple[float, f
     return float(aic), float(bic)
 
 
-def _history_matrix(y: np.ndarray, lags: tuple[int, ...]) -> np.ndarray:
-    x = np.zeros((y.shape[0], len(lags)), dtype=float)
-    for j, lag in enumerate(lags):
-        x[lag:, j] = y[:-lag]
-    return x
-
-
 def _bin_mean(values: np.ndarray, samples_per_bin: int) -> np.ndarray:
     n_bins = values.shape[0] // samples_per_bin
     if n_bins < 1:
@@ -60,63 +54,23 @@ def _bin_sum(values: np.ndarray, samples_per_bin: int) -> np.ndarray:
 
 
 def run_experiment2(data_dir: Path, *, return_payload: bool = False) -> Summary | tuple[Summary, Payload]:
-    mat_path = data_dir / "Explicit Stimulus" / "Dir3" / "Neuron1" / "Stim2" / "trngdataBis.mat"
-    d = loadmat(mat_path, squeeze_me=True, struct_as_record=False)
-
-    stim_raw = np.asarray(d["t"], dtype=float).reshape(-1)
-    y = np.asarray(d["y"], dtype=float).reshape(-1)
-
-    dt = 0.001
-    stim = stim_raw / 10.0
-    stim_vel = np.gradient(stim, dt)
-    hist = _history_matrix(y, lags=(1, 2, 3, 4, 5))
-
-    x1 = np.zeros((y.shape[0], 0), dtype=float)
-    x2 = np.column_stack([stim, stim_vel])
-    x3 = np.column_stack([stim, stim_vel, hist])
-    offset = np.full(y.shape[0], np.log(dt), dtype=float)
-
-    m1 = fit_poisson_glm(x1, y, offset=offset)
-    m2 = fit_poisson_glm(x2, y, offset=offset)
-    m3 = fit_poisson_glm(x3, y, offset=offset)
-
-    aic1, bic1 = _aic_bic(m1.log_likelihood, y.shape[0], 1)
-    aic2, bic2 = _aic_bic(m2.log_likelihood, y.shape[0], 3)
-    aic3, bic3 = _aic_bic(m3.log_likelihood, y.shape[0], 8)
-
-    summary: Summary = {
-        "n_samples": float(y.shape[0]),
-        "model1_aic": aic1,
-        "model2_aic": aic2,
-        "model3_aic": aic3,
-        "model1_bic": bic1,
-        "model2_bic": bic2,
-        "model3_bic": bic3,
-    }
+    """Run the whisker stimulus example; the payload has its rates in 50 ms bins."""
     if not return_payload:
-        return summary
+        return _run_experiment2_full(data_dir)  # type: ignore[return-value]
 
-    rate1_hz = m1.predict_rate(x1, offset=offset)
-    rate2_hz = m2.predict_rate(x2, offset=offset)
-    rate3_hz = m3.predict_rate(x3, offset=offset)
-
+    summary, full = _run_experiment2_full(data_dir, return_payload=True)  # type: ignore[misc]
+    dt = 0.001
     samples_per_bin = 50  # 50 ms bins.
-    t_binned = np.arange(y.shape[0] // samples_per_bin, dtype=float) * dt * samples_per_bin
-    obs_rate_hz = _bin_sum(y, samples_per_bin) / (dt * samples_per_bin)
-    stim_binned = _bin_mean(stim, samples_per_bin)
-    rate1_binned_hz = _bin_mean(rate1_hz, samples_per_bin)
-    rate2_binned_hz = _bin_mean(rate2_hz, samples_per_bin)
-    rate3_binned_hz = _bin_mean(rate3_hz, samples_per_bin)
-
+    y = full["spike_indicator_full"]
     payload: Payload = {
-        "time_binned_s": t_binned,
-        "stimulus_binned": stim_binned,
-        "obs_rate_hz": obs_rate_hz,
-        "rate1_binned_hz": rate1_binned_hz,
-        "rate2_binned_hz": rate2_binned_hz,
-        "rate3_binned_hz": rate3_binned_hz,
-        "aic": np.asarray([aic1, aic2, aic3], dtype=float),
-        "bic": np.asarray([bic1, bic2, bic3], dtype=float),
+        "time_binned_s": np.arange(y.shape[0] // samples_per_bin, dtype=float) * dt * samples_per_bin,
+        "stimulus_binned": _bin_mean(full["stimulus_raw_v"] / 10.0, samples_per_bin),
+        "obs_rate_hz": _bin_sum(y, samples_per_bin) / (dt * samples_per_bin),
+        "rate1_binned_hz": _bin_mean(full["rate_hz"][:, 0], samples_per_bin),
+        "rate2_binned_hz": _bin_mean(full["rate_hz"][:, 1], samples_per_bin),
+        "rate3_binned_hz": _bin_mean(full["rate_hz"][:, 2], samples_per_bin),
+        "aic": np.asarray([summary[f"model{k}_aic"] for k in (1, 2, 3)], dtype=float),
+        "bic": np.asarray([summary[f"model{k}_bic"] for k in (1, 2, 3)], dtype=float),
     }
     return summary, payload
 

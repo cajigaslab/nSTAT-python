@@ -2176,8 +2176,8 @@ entries:
     fit, and asserts `lambda_signal` equals raw `exp(25.0)`, not `exp(clip(25.0, -20, 20))`.  An earlier version
     of this test ran a real Newton-IRLS fit on a y~1e11 design and asserted against its output; that passed
     VACUOUSLY (Newton from `beta=0` diverges there -- `converged=False`, `b~1e11`, not the true MLE ~25.3 --
-    because MATLAB''s `glmfit` initializes from `startingVals(y)` and this port starts from `beta=0`
-    unconditionally, a gap this track does not close; see `nstat.glm.fit_poisson_glm`''s `eta_bound` docstring),
+    because MATLAB''s `glmfit` initializes from `startingVals(y)` and this port started from `beta=0`; since
+    corrected, see `glmfit-starting-values`),
     so BOTH sides of the comparison overflowed to the same `inf` and the assertion passed without proving
     anything.  Caught by a within-track review, not by any test run (`pytest` does not flag a passing assertion
     on two `inf`s), and replaced with the two tests above.'
@@ -2488,6 +2488,148 @@ entries:
   upstream_issue: cajigaslab/nSTAT#150
   upstream_status: adopted-upstream
   resolved_in: 'cajigaslab/nSTAT@d03a848 (PR #150 merged 2026-12-31, v1.8.0)'
+- id: ksdiscrete-interval-one-bin-early
+  title: 'The KS test with the correction for discrete time took each interval one bin too early'
+  defect_class: Python port defect (fixed)
+  matlab_location: '`Analysis.m` `ksdiscrete` (read at `cajigaslab/nSTAT@d03a848`)'
+  matlab_behavior: >-
+    For two successive spikes in bins `ind1` and `ind2`: `total = sum(qk(ind1+1:ind2-1))`, and then a random part of
+    `qk(ind2)`, the bin of the second spike (Haslinger, Pipa and Brown 2010, Neural Comput 22(10):2477).
+  correct_behavior: As MATLAB.
+  python_implementation:
+  - 'The change to 0-based indices in v0.5.0 kept the bounds `qk[ind1:ind2 - 1]` and `qk[ind2 - 1]`, which are right only when
+    `ind1` and `ind2` count from 1. The interval began in the bin of the first spike and left out the bin of the second. This
+    changed every KS statistic and KS plot with the default `DTCorrection=1`, and the rescaled times behind the
+    autocorrelation and sequential-correlation plots. Coefficients, AIC and BIC do not depend on it.'
+  - 'The effect is small for a slowly changing rate and large where the rate changes from bin to bin. For simulated bursting
+    neurons the test rejected the true model in 69% of the runs; now it does in 4% (5% expected).'
+  - 'Fixed in `nstat/fit.py` `_ksdiscrete`. Checked with the MATLAB function itself, run in GNU Octave 8.4 with the same
+    random numbers: the results agree to 2e-15. Tests: `tests/test_ksdiscrete_bins.py`.'
+  fixture_impact: 'none. `ksdiscrete_exactness.mat` did not show it: both of its intervals are infinite, with any bounds. The
+    other fixtures switch the correction off'
+  discovered: comparison with the MATLAB source / 2027-01-02
+  upstream_status: n/a
+- id: glmfit-starting-values
+  title: '`fit_poisson_glm` started at zero coefficients and could diverge'
+  defect_class: Python port defect (fixed)
+  matlab_location: '`glmfit.m` and its `startingVals` (MATLAB R2025b, `toolbox/stats/stats/glmfit.m`)'
+  matlab_behavior: >-
+    For the Poisson distribution the iterations begin with the means `mu = y + 0.25` and `eta = log(mu)`. The first step is
+    the weighted least-squares fit of `eta + (y - mu)/mu - offset`.
+  correct_behavior: As MATLAB.
+  python_implementation:
+  - 'The iterations began at zero coefficients, which means `mu = exp(offset)`. With `offset = log(bin width)` this is far
+    below the data, so the first Newton step is far too long. For the whisker data of paper Example 2, with the stimulus and
+    its velocity, the fit stopped after 120 steps with a log-likelihood of -8.1e11, `converged=False` and no warning. It now
+    converges in 8 steps, to -3776.4.'
+  - 'Fixed in `nstat/glm.py` `fit_poisson_glm`, which `Analysis.GLMFit` and `psthGLM` use as well. Fits that converged before
+    reach the same optimum. A negative count is refused now. Tests: `tests/test_glm_start.py`.'
+  fixture_impact: none
+  discovered: paper Example 2 / 2027-01-01
+  upstream_status: n/a
+- id: zero-based-selectors-left-over
+  title: 'Ten selectors kept their MATLAB numbering in v0.5.0'
+  defect_class: Python port defect (fixed)
+  matlab_location: n/a (`nstat/core.py`, `nstat/signal.py`, `nstat/trial.py`, `nstat/fit.py`, `nstat/analysis.py`)
+  matlab_behavior: n/a
+  correct_behavior: >-
+    Since v0.5.0 every public selector counts from 0 (docs/proposals/2026-06-11-zero-based-indexing.md).
+  python_implementation:
+  - 'v0.5.0 missed places that still added or subtracted 1 inside, or still had 1 as the default for "the first". Some stopped
+    with an IndexError: every analysis of a trial with a validation window (`FitResult.computeValLambda`),
+    `Analysis.computeGrangerCausalityMatrix` on a new trial, `SignalObj.getSubSignalsWithinNStd`, the sum or difference of two
+    covariates of which one has a confidence band, and `Trial.setEnsCovHist` for a single neuron.'
+  - 'Others used the item next to the one that was asked for: `Signal.sub_signal`, `setPlotProps` and `clearPlotProps` with an
+    index, the legend of `plotCoeffs`, `FitResSummary.getDiffAIC`, `getDiffBIC`, `getDifflogLL` and `boxPlot`, and the
+    defaults of `Trial.getSpikeVector` and `getEnsembleNeuronCovariates`. On a trial with a covariate mask the signed Granger
+    matrix was zero or took its signs from another neuron.'
+  - 'Fixed. Tests: `tests/test_zero_based_selectors.py`. `tests/test_indexing_convention.py` now also refuses an offset of 1 in
+    a selector and a selector that is 1 by default (HR5), which finds these places in v0.8.0.'
+  fixture_impact: none
+  discovered: comparison of v0.4.6 with v0.5.0 / 2027-01-02
+  upstream_status: n/a
+- id: sigrep-bins-drift-from-covariates
+  title: 'Long recordings, and recordings at 30 or 60 Hz: the spikes were paired with covariates from another time'
+  defect_class: Bug (upstream MATLAB)
+  matlab_location: '`nspikeTrain.m` `getSigRep`, `Analysis.m` `GLMFit` (read at `cajigaslab/nSTAT@d03a848`)'
+  matlab_behavior: >-
+    `getSigRep` rounds the bin width to `2*ceil(log10(1/binwidth))` digits before it counts the bins (since April 2017), and
+    allows `maxBinsSigRep = 1e6` bins at most: where there are more, it widens the bins (since v1.4.0, February 2026). The
+    covariates keep their own samples. `GLMFit` then cuts the longer of the two to the length of the shorter one.
+  correct_behavior: >-
+    One bin for each sample of the covariates, at the same time.
+  python_implementation:
+  - 'With more than 1e6 samples (1000 s at 1 kHz), bin `k` of the spikes and sample `k` of the covariates are at different
+    times, and the GLM fits the spikes to covariates from another moment. Simulated recording of 1100 s at 1 kHz, true effect
+    1: 0.01. `helpfiles/AnalysisExamples2.m` (1378 s at 1 kHz) compares the toolbox with a plain `glmfit`: the published
+    difference, 0.01 to 0.02 in each slope until February 2026, is 0.36 to 6.3 since then.'
+  - 'Without that limit the rounding has the same effect, more slowly: 30 Hz gives a bin width of 0.0333 s, one bin too many
+    every 33 s, and 1.4 s of difference at the end of the place cell recordings of paper Example 4 (true effect 1, period 3 s,
+    1400 s: 0.06). 60, 300 and 512 Hz are rounded as well; 100, 200, 500 and 1000 Hz are not.'
+  - 'Fixed in `nstat/_spike_train_impl.py` `_build_sigrep`: the bins are counted with the width that the caller asked for, and
+    without a limit. `getLStatistic` keeps the limit, as in MATLAB. `Analysis.GLMFit` refuses a spike vector and a design
+    matrix that differ by more than one sample. `AnalysisExamples2` now gives the difference that MATLAB published until
+    February 2026, to four digits. Tests: `tests/test_sigrep_alignment.py`.'
+  fixture_impact: none. All recordings in the fixtures are short, at rates that are not rounded
+  discovered: notebook AnalysisExamples2 / 2027-01-02
+  upstream_status: not-fixed-upstream
+- id: fitresult-several-models-and-validation
+  title: 'Fit results: evaluation on new data, validation, selected and merged models'
+  defect_class: Python port defect (fixed)
+  matlab_location: '`FitResult.m` `evalLambda`, `computeValLambda`, `getSubsetFitResult`, `mergeResults`; `Analysis.m` `KSPlot` (read at
+    `cajigaslab/nSTAT@d03a848`)'
+  matlab_behavior: >-
+    `evalLambda` takes the coefficients in the order of the covariates and applies the logistic function for a binomial fit.
+    The validation part is a `FitResult` of its own. `getSubsetFitResult` and `mergeResults` keep the KS statistics, and
+    `DTCorrection` reaches the KS test.
+  correct_behavior: As MATLAB.
+  python_implementation:
+  - '`evalLambda`, on data without history columns for a model with history, took the first covariate for the constant: 279 Hz
+    where the model gives 13 Hz. For a binomial fit it left out the logistic function (59 Hz instead of 56 Hz).'
+  - '`computeValLambda` took the spikes from the start of the training window, so the log-likelihood of the validation part
+    could rank the worse model first. `fit.validation` was always empty, and `plotValidation` drew nothing.'
+  - '`getSubsetFitResult` kept the rate of the first model for every selection (KS statistic 0.11 instead of 0.03). After it, and
+    after `mergeResults`, `FitResSummary` showed a KS statistic of 0 for every model.'
+  - '`DTCorrection=0` had no effect: `RunAnalysisForNeuron` ignored it, and a stored result of the other setting was returned.'
+  - 'For a `FitResult` over several trials, the KS test and the residual compared the rate of all trials with the spikes of the
+    first one. MATLAB joins the trials (`Analysis.m:821-823`, `972-974`). Paper Example 3 judged its two models by about 40 of
+    the 3170 spikes. With all of them, as in MATLAB, the PSTH fails the KS test and the state-space GLM passes it.'
+  - 'Fixed in `nstat/fit.py` and `nstat/analysis.py`. Tests: `tests/test_fitresult_models.py`.'
+  fixture_impact: none
+  discovered: comparison with the MATLAB source / 2027-01-02
+  upstream_status: n/a
+- id: residual-windows-of-one-bin
+  title: 'The residual of most MATLAB help pages is drawn over single time bins, not over the 10 ms that were asked for'
+  defect_class: Bug (upstream MATLAB, not fixed)
+  matlab_location: '`nspikeTrain.m:453-455` and `Analysis.m:83` in `cajigaslab/nSTAT@d03a848`'
+  matlab_behavior: >-
+    `computeFitResidual` asks `getSigRep` for bins of 10 ms. `getSigRep` returns the stored bins instead when their sample
+    rate, start and end are those of the spike train, whatever bin width was asked for. So the whisker page shows windows of
+    10 ms, and NetworkTutorial, DecodingExample, PPSimExample, ValidationDataSet and mEPSCAnalysis show single bins.
+  correct_behavior: >-
+    A window holds several bins (Truccolo et al. 2005). With single bins the residual is 1 at each spike and almost 0 between
+    them, for a good and for a bad model.
+  python_implementation:
+  - '`plotResidual` and `plotResults` took one time bin as the window for every fit. They now use 10 ms, and `windowSize` of
+    `Analysis.plotFitResidual` has an effect (`nstat/fit.py`, `nstat/analysis.py`). Test: `tests/test_fitresult_models.py`.'
+  fixture_impact: none
+  discovered: comparison of the notebook figures / 2027-01-02
+  upstream_status: not-fixed-upstream
+- id: network-tutorial-arrows
+  title: 'The connectivity diagram of NetworkTutorial draws both arrows the wrong way round'
+  defect_class: Bug (upstream MATLAB, not fixed)
+  matlab_location: '`helpfiles/NetworkTutorial.m:274` and `:276` in `cajigaslab/nSTAT@d03a848`'
+  matlab_behavior: >-
+    The green arrow runs from neuron 1 to neuron 2 and is labeled `E_{1<-2}=+1`, the red one from 2 to 1 with the label
+    `E_{2<-1}=-4`.
+  correct_behavior: >-
+    `E_{1<-2}` is the effect of neuron 2 on neuron 1, so its arrow runs from 2 to 1. The simulation and the fit of the same
+    page use it in this sense.
+  python_implementation:
+  - '`notebooks/NetworkTutorial.ipynb` draws the arrows in the direction of their labels.'
+  fixture_impact: none
+  discovered: comparison of the notebook figures / 2027-01-02
+  upstream_status: not-fixed-upstream
 checklist: "## Reviewer checklist for parity-affecting PRs\n\n- [ ] Every modified\
   \ gold fixture has a defects-ledger entry\n- [ ] Every \"MATLAB does X but I changed\
   \ Python to do Y\" claim has a citation\n- [ ] No silent fixture refresh (every\

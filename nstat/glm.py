@@ -109,6 +109,14 @@ class BinomialGLMResult:
         return self.predict_probability(x) * float(sample_rate)
 
 
+def _solve(hess_pos: np.ndarray, rhs: np.ndarray) -> np.ndarray:
+    """Solve the normal equations; least squares where they are singular."""
+    try:
+        return np.linalg.solve(hess_pos, rhs)
+    except np.linalg.LinAlgError:
+        return np.linalg.lstsq(hess_pos, rhs, rcond=None)[0]
+
+
 def fit_poisson_glm(
     x: Sequence[Sequence[float]] | Sequence[float] | np.ndarray,
     y: Sequence[float] | np.ndarray,
@@ -143,21 +151,16 @@ def fit_poisson_glm(
     max_iter : int, default 120
         Maximum number of Newton iterations.
     tol : float, default 1e-8
-        Convergence tolerance on the L2 norm of the coefficient update.
+        Convergence tolerance on the L2 norm of the coefficient update.  The
+        fit also ends when an update can gain less than ``tol**2`` in
+        log-likelihood.
     eta_bound : float, default 20.0
         Clip bound for the linear predictor during the Newton iterations
         (a Python-only stability guard with no MATLAB counterpart at this
         default). ``Analysis.GLMFit``'s poisson (``'GLM'``) path passes
         MATLAB's own ``glmfit`` log-link bound here instead
         (``-log(realmin**0.25)``, from ``stattestlink.m``); every other
-        caller keeps the default. This matches the BOUND glmfit's own
-        iterations use, not its full numerical path: MATLAB's ``glmfit``
-        initializes from ``startingVals(y)`` (a function of the data), while
-        this Newton-IRLS starts from ``beta = 0`` unconditionally, so on a
-        design whose MLE is far from 0 the two can still walk different
-        paths (and, on a sufficiently extreme design, Python can diverge
-        where MATLAB's better-initialized walk converges) even with the
-        bound matched.
+        caller keeps the default.
 
     Returns
     -------
@@ -169,8 +172,16 @@ def fit_poisson_glm(
     Raises
     ------
     ValueError
-        If ``x`` and ``y`` have different numbers of rows, or ``offset`` has
-        a different length than ``y``.
+        If ``x`` and ``y`` have different numbers of rows, ``offset`` has a
+        different length than ``y``, or ``y`` has a negative value.
+
+    Notes
+    -----
+    The iterations start where MATLAB's ``glmfit`` starts: from the means
+    ``mu = y + 0.25`` and the weighted least-squares fit that they give.  A
+    start at zero coefficients means ``mu = exp(offset)``.  With
+    ``offset = log(bin_width)`` that is far below the data, so the first
+    Newton step is far too long and the iterations can diverge.
     """
     x_arr = np.asarray(x, dtype=float)
     y_arr = np.asarray(y, dtype=float).reshape(-1)
@@ -185,17 +196,26 @@ def fit_poisson_glm(
         offset_arr = np.asarray(offset, dtype=float).reshape(-1)
         if offset_arr.shape[0] != y_arr.shape[0]:
             raise ValueError("offset size mismatch")
+    if np.any(y_arr < 0.0):
+        raise ValueError("poisson GLM requires non-negative response values")
 
     n_samples, n_features = x_arr.shape
     if include_intercept:
         x_aug = np.column_stack([np.ones(n_samples), x_arr])
     else:
         x_aug = x_arr
-    beta = np.zeros(x_aug.shape[1], dtype=float)
 
     eye = np.eye(x_aug.shape[1], dtype=float)
     if include_intercept and eye.size:
         eye[0, 0] = 0.0
+
+    # MATLAB glmfit's start: startingVals gives mu = y + 0.25, and the first
+    # least-squares fit is of z = log(mu) + (y - mu) / mu - offset, weights mu.
+    mu = y_arr + 0.25
+    beta = _solve(
+        x_aug.T @ (mu[:, None] * x_aug) + l2 * eye,
+        x_aug.T @ (mu * (np.log(mu) - offset_arr) + y_arr - mu),
+    )
 
     converged = False
     n_iter = 0
@@ -205,13 +225,12 @@ def fit_poisson_glm(
 
         grad = x_aug.T @ (y_arr - lam) - l2 * (eye @ beta)
         hess_pos = x_aug.T @ (lam[:, None] * x_aug) + l2 * eye
-        try:
-            step = np.linalg.solve(hess_pos, grad)
-        except np.linalg.LinAlgError:
-            step = np.linalg.lstsq(hess_pos, grad, rcond=None)[0]
+        step = _solve(hess_pos, grad)
 
         beta_next = beta + step
-        if np.linalg.norm(beta_next - beta, ord=2) < tol:
+        # grad @ step is twice the log-likelihood that the step can still gain.  It ends the fit when
+        # a covariate has no spike at all: its coefficient would go on towards minus infinity by 1 a step.
+        if np.linalg.norm(beta_next - beta, ord=2) < tol or float(grad @ step) < tol**2:
             beta = beta_next
             converged = True
             break
@@ -279,10 +298,7 @@ def fit_binomial_glm(
         w = np.clip(p * (1.0 - p), 1e-9, None)
         grad = x_aug.T @ (y_arr - p) - l2 * (eye @ beta)
         hess_pos = x_aug.T @ (w[:, None] * x_aug) + l2 * eye
-        try:
-            step = np.linalg.solve(hess_pos, grad)
-        except np.linalg.LinAlgError:
-            step = np.linalg.lstsq(hess_pos, grad, rcond=None)[0]
+        step = _solve(hess_pos, grad)
 
         beta_next = beta + step
         if np.linalg.norm(beta_next - beta, ord=2) < tol:

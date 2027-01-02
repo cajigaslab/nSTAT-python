@@ -7,6 +7,9 @@ Implements hard rules from ``docs/proposals/2026-06-11-zero-based-indexing.md``:
 - HR4 (literal-arg): no hardcoded ``1``/``2``/``3`` passed as a selector
   to known 0-based public methods (``getNST``, ``getCov``, ``getCoeffs``,
   ``getSubSignal``, etc.)
+- HR5 (shifted selector): no ``<expression> + 1`` or ``- 1`` in the selector
+  of these methods, and no selector parameter that is 1 by default.  The
+  places that version 0.5.0 missed looked like this.
 
 Scans (Tier 1 hardening from the v0.5.0 retrospective):
 
@@ -68,6 +71,26 @@ KNOWN_ZERO_BASED_METHODS: dict[str, int] = {
     "getDesignMatrix": 0,
     "getHistMatrices": 0,
     "getEnsCovMatrix": 0,
+    "getHistForNeurons": 0,
+    "getNSTnameFromInd": 0,
+    "getSubsetFitResult": 0,
+    "getSubsetConfigs": 0,
+    "getDiffAIC": 0,
+    "getDiffBIC": 0,
+    "getDifflogLL": 0,
+    "getPlotProps": 0,
+    "plotResults": 0,
+    "plotCoeffs": 0,
+    "plotHistCoeffs": 0,
+    "plotCoeffsWithoutHistory": 0,
+    "plotInvGausTrans": 0,
+    "plotResidual": 0,
+    "plotSeqCorr": 0,
+    "KSPlot": 0,
+    # The selector is the second argument.
+    "getParam": 1,
+    "GLMFit": 1,
+    "boxPlot": 1,
     # Two-arg analysis helpers: trial is first, selector is second.
     "RunAnalysisForNeuron": 1,
     "run_analysis_for_neuron": 1,
@@ -78,6 +101,24 @@ KNOWN_ZERO_BASED_METHODS: dict[str, int] = {
     # ConfigCollection.setConfig(trial, idx) — second positional arg.
     "setConfig": 1,
 }
+
+
+# Parameters that select one item, counted from 0.
+SELECTOR_PARAMETERS = {"fit_num", "fitNum", "neuronNum", "neuron_index", "neuronNumber", "diffIndex", "idx", "index"}
+
+
+def _has_offset_of_one(node: ast.AST) -> bool:
+    """True when *node* contains ``<expression> + 1`` or ``<expression> - 1``, outside of a ``range``."""
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "range":
+        return False  # The end of a range is not part of it, so an offset is normal there.
+    if (
+        isinstance(node, ast.BinOp)
+        and isinstance(node.op, (ast.Add, ast.Sub))
+        and isinstance(node.right, ast.Constant)
+        and node.right.value == 1
+    ):
+        return True
+    return any(_has_offset_of_one(child) for child in ast.iter_child_nodes(node))
 
 
 def _is_literal_int(node: ast.AST, values: set[int]) -> bool:
@@ -154,8 +195,6 @@ ALLOWLIST: dict[tuple[str, str], str] = {
     # Time-recursive ensemble effects: ``spikes[i - 1, :]`` = previous time step.
     ("simulators.py", "ens_effect[0] = ensemble_kernel_arr[0] * float(spikes[i - 1, 1])"): "previous-timestep ensemble effect",
     ("simulators.py", "ens_effect[1] = ensemble_kernel_arr[1] * float(spikes[i - 1, 0])"): "previous-timestep ensemble effect",
-    # History covariates: lag values start at 1 (lag 0 = the spike itself).
-    ("paper_examples_full.py", "full_hist = _history_matrix(y_sel, list(range(1, int(candidate_q[-1]) + 1)))"): "history lags start at 1",
     # Lag iteration: lag values start at 1 (lag 0 = current step).
     ("decoding_algorithms.py", "for k in range(1, lag_count + 1):"): "lag values start at 1",
     # alignSubSignals merge loop: dimension 0 is handled before the loop,
@@ -187,13 +226,9 @@ ALLOWLIST: dict[tuple[str, str], str] = {
     # README example uses getNST(1) as a fallback after getNST(0) fails — supports
     # objects with either indexing convention.
     ("example2_simulate_cif_spiketrain_10s.py", "first_train = spike_obj.getNST(1)"): "fallback after getNST(0) failed",
-    # v6 iter 25 MATLAB-mirroring: MATLAB uses 1-based indexing for fits/covariates;
-    # iter 25 aligned Python notebooks to call evalLambda(1)/evalLambda(2) etc. as the
-    # MATLAB equivalents (where Python's evalLambda happens to accept 1-based indices,
-    # since MATLAB callsite is the parity-rule source of truth).  This is intentional.
-    ('AnalysisExamples2.ipynb', 'lambda_1 = fitResults.evalLambda(1, newData)'): "MATLAB fit_num=1 (1-based) mirror",
-    ('AnalysisExamples2.ipynb', 'lambda_2 = fitResults.evalLambda(2, newData)'): "MATLAB fit_num=2 (1-based) mirror",
-    ('CovCollExamples.ipynb', "cc.getCov(1)  # returns position"): "MATLAB 1-based covariate selector mirror",
+    # AnalysisExamples2 evaluates its three models, 0, 1 and 2.
+    ('AnalysisExamples2.ipynb', 'lambda_1 = fitResults.evalLambda(1, newData)'): "second model (0-based)",
+    ('AnalysisExamples2.ipynb', 'lambda_2 = fitResults.evalLambda(2, newData)'): "third model (0-based)",
     # AnalysisExamples2: comparing nstat fit against glmfit reference using the
     # second fit (0-based index 1, was MATLAB b{2}).
     ("AnalysisExamples2.ipynb", "b_diff = b - fitResults.getCoeffs(1)[0]"): "MATLAB b{2} = 0-based fit 1",
@@ -224,6 +259,8 @@ ALLOWLIST: dict[tuple[str, str], str] = {
     ("example05_decoding_ppaf_pphf.py", "for k in range(1, T):"): "time recursion: k=0 is initial",
     # run_helpfile: i is the 1-based figure number (display convention).
     ("run_helpfile.py", "for i in range(1, n_figures + 1):"): "figure numbering (display)",
+    # numerical_drift: the neuron number comes from a MATLAB fixture, where the first is 1.
+    ("parity/numerical_drift.py", "fits = Analysis.computeHistLag("): "MATLAB number, turned into a 0-based one",
     # DecodingExampleWithHist: idx is the canonical time recursion index.
     ("DecodingExampleWithHist.ipynb", "for idx in range(1, len(time)):"): "time recursion",
 }
@@ -236,7 +273,7 @@ def _is_allowed_file(rel_path: str) -> bool:
 
 
 class _Visitor(ast.NodeVisitor):
-    """Collects HR2 (range-from-1), HR3 ([x - 1] subscript), HR4 (literal-arg) violations."""
+    """Collects HR2 (range-from-1), HR3 ([x - 1] subscript), HR4 (literal-arg), HR5 (shifted selector) violations."""
 
     def __init__(self, source_lines: list[str], rel_path: str) -> None:
         self.source_lines = source_lines
@@ -244,6 +281,7 @@ class _Visitor(ast.NodeVisitor):
         self.range_hits: list[tuple[int, str]] = []  # (lineno, source)
         self.minus_one_hits: list[tuple[int, str]] = []
         self.literal_arg_hits: list[tuple[int, str]] = []
+        self.shifted_hits: list[tuple[int, str]] = []
 
     def _line(self, lineno: int) -> str:
         try:
@@ -273,6 +311,22 @@ class _Visitor(ast.NodeVisitor):
             if sel_pos < len(node.args) and _is_literal_int(node.args[sel_pos], {1, 2, 3}):
                 self.literal_arg_hits.append((node.lineno, self._line(node.lineno)))
 
+            # HR5: an offset in the selector.
+            selectors = node.args[sel_pos : sel_pos + 1]
+            selectors += [keyword.value for keyword in node.keywords if keyword.arg in SELECTOR_PARAMETERS]
+            if any(_has_offset_of_one(selector) for selector in selectors):
+                self.shifted_hits.append((node.lineno, self._line(node.lineno)))
+
+        self.generic_visit(node)
+
+    def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+        # HR5: a selector that is 1 by default means the second item.
+        positional = node.args.posonlyargs + node.args.args
+        defaults = list(zip(reversed(positional), reversed(node.args.defaults), strict=False))
+        defaults += zip(node.args.kwonlyargs, node.args.kw_defaults, strict=True)
+        for parameter, default in defaults:
+            if parameter.arg in SELECTOR_PARAMETERS and default is not None and _is_literal_int(default, {1}):
+                self.shifted_hits.append((parameter.lineno, self._line(parameter.lineno)))
         self.generic_visit(node)
 
     def visit_Subscript(self, node: ast.Subscript) -> None:
@@ -297,11 +351,14 @@ class _Visitor(ast.NodeVisitor):
     @staticmethod
     def _iter_index_components(slice_node: ast.AST):
         if isinstance(slice_node, ast.Tuple):
-            yield from slice_node.elts
+            for part in slice_node.elts:
+                yield from _Visitor._iter_index_components(part) if isinstance(part, ast.List) else [part]
         elif isinstance(slice_node, ast.Slice):
             for part in (slice_node.lower, slice_node.upper, slice_node.step):
                 if part is not None:
                     yield part
+        elif isinstance(slice_node, ast.List):
+            yield from slice_node.elts
         else:
             yield slice_node
 
@@ -355,11 +412,12 @@ def _iter_scan_targets() -> list[tuple[str, Path, str]]:
     return targets
 
 
-def _collect_violations() -> tuple[list[str], list[str], list[str]]:
-    """Return (range_violations, minus_one_violations, literal_arg_violations)."""
+def _collect_violations() -> tuple[list[str], list[str], list[str], list[str]]:
+    """Return (range_violations, minus_one_violations, literal_arg_violations, shifted_violations)."""
     range_violations: list[str] = []
     minus_one_violations: list[str] = []
     literal_arg_violations: list[str] = []
+    shifted_violations: list[str] = []
 
     for display_root, src_path, rel in _iter_scan_targets():
         # File-prefix allowlist still applies to nstat/ (compat/matlab shim).
@@ -396,7 +454,12 @@ def _collect_violations() -> tuple[list[str], list[str], list[str]]:
                 continue
             literal_arg_violations.append(f"  {display_root}/{rel}:{lineno}: {line}")
 
-    return range_violations, minus_one_violations, literal_arg_violations
+        for lineno, line in visitor.shifted_hits:
+            if (rel, line) in ALLOWLIST or (Path(rel).name, line) in ALLOWLIST:
+                continue
+            shifted_violations.append(f"  {display_root}/{rel}:{lineno}: {line}")
+
+    return range_violations, minus_one_violations, literal_arg_violations, shifted_violations
 
 
 def _format_failure(rule: str, hint: str, violations: list[str]) -> str:
@@ -416,7 +479,7 @@ def test_no_range_from_one() -> None:
 
     Scans nstat/, examples/, tools/, notebooks/.
     """
-    range_violations, _, _ = _collect_violations()
+    range_violations, _, _, _ = _collect_violations()
     if range_violations:
         pytest.fail(
             _format_failure(
@@ -432,7 +495,7 @@ def test_no_identifier_minus_one_subscript() -> None:
 
     Scans nstat/, examples/, tools/, notebooks/.
     """
-    _, minus_one_violations, _ = _collect_violations()
+    _, minus_one_violations, _, _ = _collect_violations()
     if minus_one_violations:
         pytest.fail(
             _format_failure(
@@ -452,7 +515,7 @@ def test_no_literal_arg_to_known_zero_based_method() -> None:
     hardcoded selector literals in notebooks/examples/tools that look
     fine to a regex sweep but are out-of-bounds after the v0.5.0 flip.
     """
-    _, _, literal_arg_violations = _collect_violations()
+    _, _, literal_arg_violations, _ = _collect_violations()
     if literal_arg_violations:
         pytest.fail(
             _format_failure(
@@ -461,5 +524,22 @@ def test_no_literal_arg_to_known_zero_based_method() -> None:
                 " (e.g. fit_num=2 to select the third fit, 0-based), add it"
                 " to ALLOWLIST keyed by (file, source_line).",
                 literal_arg_violations,
+            )
+        )
+
+
+def test_no_shifted_selector() -> None:
+    """HR5: no offset of 1 in a selector, and no selector that is 1 by default.
+
+    ``evalLambda(i + 1)`` in a loop over ``range(numResults)`` asks for the
+    item after the one that is meant, and stops at the last one.
+    """
+    _, _, _, shifted_violations = _collect_violations()
+    if shifted_violations:
+        pytest.fail(
+            _format_failure(
+                "HR5 (selector shifted by 1)",
+                "Pass the 0-based number itself, and use 0 as the default for the first item.",
+                shifted_violations,
             )
         )

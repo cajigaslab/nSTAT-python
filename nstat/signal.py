@@ -1,8 +1,8 @@
 """Pythonic aliases for the MATLAB-style :class:`~nstat.core.SignalObj`.
 
 The canonical signal abstractions live in :mod:`nstat.core` and follow
-the MATLAB ``SignalObj``/``Covariate`` API (1-based indexing,
-``getSigInTimeWindow``, ``copySignal``, etc.).  This module exposes
+the MATLAB ``SignalObj``/``Covariate`` API (``getSigInTimeWindow``,
+``copySignal``, etc.).  This module exposes
 thin subclasses with Pythonic shortcuts:
 
 - :class:`Signal` — :class:`~nstat.core.SignalObj` plus ``copy()``,
@@ -47,7 +47,7 @@ class Signal(_LegacySignalObj):
         """
         if index < 0 or index >= self.dimension:
             raise IndexError("Signal channel index out of range.")
-        out = self.getSubSignal(index + 1)
+        out = self.getSubSignal(index)
         return Signal(
             out.time,
             out.data,

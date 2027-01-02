@@ -211,7 +211,9 @@ class nspikeTrain:
         duration = self.maxTime - self.minTime
         if not np.isfinite(duration) or duration <= 0:
             return np.nan
-        approx = self.getSigRep(mean_isi)
+        # At most 1e6 bins, as in MATLAB: two spikes close together in a long
+        # recording would otherwise ask for an endless number of them.
+        approx = self.getSigRep(max(mean_isi, duration / (1e6 - 1.0)))
         return float(np.unique(approx.data[:, 0]).size)
 
     def setMER(self, MERSig: SignalObj) -> None:
@@ -311,29 +313,21 @@ class nspikeTrain:
         if maxTime < minTime:
             raise ValueError("maxTime must be >= minTime")
 
-        max_bins = int(1e6)
-        precision = max(0, int(2 * np.ceil(np.log10(1.0 / binwidth))))
-        bw = float(_roundn([binwidth], precision)[0])
+        # Count the bins with the width that the caller asked for, so that bin k
+        # and sample k of the covariates are at the same time.  MATLAB rounds
+        # the width first (30 Hz: 0.0333 s, one bin too many every 33 s) and
+        # since nSTAT 1.4.0 widens the bins where there are more than 1e6 of
+        # them (1000 s at 1 kHz); the GLM then pairs the spikes with covariates
+        # from another time.  See parity/matlab_defects.yml
+        # (sigrep-bins-drift-from-covariates).  The 1e-3 keeps round-off in the
+        # time stamps from costing the last bin.
         duration = float(maxTime - minTime)
-        if np.isfinite(duration) and duration > 0 and np.isfinite(bw) and bw > 0:
-            est_bins = duration / bw + 1.0
-            if not np.isfinite(est_bins) or est_bins > max_bins:
-                bw = duration / float(max_bins - 1)
-                precision = max(0, int(2 * np.ceil(np.log10(1.0 / bw))))
-                bw = float(_roundn([bw], precision)[0])
-        if not np.isfinite(bw) or bw <= 0:
-            bw = duration / float(max_bins - 1) if np.isfinite(duration) and duration > 0 else 1.0 / max(self.sampleRate, 1.0)
-
-        numBins = int(np.floor(duration / bw + 1.0)) if np.isfinite(duration) else 2
-        if numBins < 2:
-            numBins = 2
-        if numBins > max_bins:
-            numBins = max_bins
+        numBins = max(int(np.floor(duration / binwidth + 1.001)), 2) if np.isfinite(duration) else 2
         timeVec = np.linspace(minTime, maxTime, numBins, dtype=float)
-        if timeVec.size > 1:
-            bw = float(np.mean(np.diff(timeVec)))
+        bw = float(np.mean(np.diff(timeVec)))
         windowTimes = np.concatenate([[minTime - bw / 2.0], timeVec + bw / 2.0])
 
+        precision = max(0, int(2 * np.ceil(np.log10(1.0 / binwidth))))
         spikeTimes = _roundn(self.spikeTimes, precision)
         rounded_windows = _roundn(windowTimes, precision + 1)
         # ------------------------------------------------------------------

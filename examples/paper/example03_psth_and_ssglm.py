@@ -78,8 +78,8 @@ def _load_matlab_fitresult(mat_struct, spike_trains):
     mat_struct : numpy structured array
         The `fR` or `psthR` field from the .mat file.
     spike_trains : list[nspikeTrain]
-        The spike trains corresponding to this FitResult (since Matlab
-        MCOS objects cannot be deserialized by scipy).
+        The spikes of this fit, one train for each trial (SciPy cannot read
+        the spike trains in the file; see ``_spikes_of_matlab_fit``).
     """
     # Extract lambda signal
     lam = mat_struct["lambda"].item()
@@ -128,8 +128,45 @@ def _load_matlab_fitresult(mat_struct, spike_trains):
         cfgs,                # configColl
         [],                  # XvalData
         [],                  # XvalTime
-        "poisson",           # distribution
+        str(mat_struct["fitType"].item()),  # distribution
     )
+
+
+def _spikes_of_matlab_fit(rate, stimulus_effect, gammahat, delta):
+    """Read the spikes of MATLAB's SSGLM fit back from its rate.
+
+    The file stores the spike trains as MATLAB objects, which SciPy cannot
+    read.  The fitted rate shows them too: its log-odds are the stimulus effect
+    of the trial plus one history coefficient for each spike 1, 2 or 3 ms
+    before.  The first coefficient (-4.3) is much larger than the other two
+    (-0.9 and -0.5), so it marks the bin after each spike.  Only a spike in the
+    last bin of a trial leaves no mark: 3 of the 3173 spikes.
+
+    Parameters
+    ----------
+    rate : array, shape (T * K,)
+        Fitted rate in Hz, the trials one after the other.
+    stimulus_effect : array, shape (T, K)
+        Stimulus effect of each trial (log-odds of a spike).
+    gammahat : array, shape (3,)
+        History coefficients.
+    delta : float
+        Width of the time bins in s.
+
+    Returns
+    -------
+    list[nspikeTrain]
+        One spike train for each trial.
+    """
+    n_bins, n_trials = stimulus_effect.shape
+    p = np.asarray(rate, dtype=float).reshape(n_trials, n_bins).T * delta
+    history_effect = np.log(p / (1.0 - p)) - stimulus_effect
+    after_spike = history_effect < gammahat[0] / 2
+    time = np.arange(n_bins) * delta
+    return [
+        nspikeTrain(time[:-1][after_spike[1:, k]], str(k + 1), 1 / delta, time[0], time[-1], makePlots=-1)
+        for k in range(n_trials)
+    ]
 
 
 # =====================================================================
@@ -466,8 +503,19 @@ def run_part_b(data_dir, export_dir=None):
     # ------------------------------------------------------------------
     # 4. Reconstruct FitResult objects from loaded data
     # ------------------------------------------------------------------
-    ssglm_fit = _load_matlab_fitresult(ssglm["fR"], trains)
-    psth_fit = _load_matlab_fitresult(ssglm["psthR"], trains)
+    unitPulseBasis = SpikeTrainCollection.generateUnitImpulseBasis(
+        basisWidth, 0.0, tmax, 1 / delta,
+    )
+    basisMat = np.asarray(unitPulseBasis.data, dtype=float)  # (T, numBasis)
+
+    # The fits belong to the spikes in the file, not to the ones simulated above.
+    # (MATLAB's figure 4 shows the KS values stored in the file.  For the PSTH
+    # these do not quite match the stored rate: its curve is higher below 0.2.)
+    fit_trains = _spikes_of_matlab_fit(
+        ssglm["fR"]["lambda"].item()["data"].item(), basisMat @ xK, gammahat, delta,
+    )
+    ssglm_fit = _load_matlab_fitresult(ssglm["fR"], fit_trains)
+    psth_fit = _load_matlab_fitresult(ssglm["psthR"], fit_trains)
 
     tCompare = psth_fit.mergeResults(ssglm_fit)
     tCompare.lambda_signal.setDataLabels(
@@ -498,12 +546,6 @@ def run_part_b(data_dir, export_dir=None):
         # ------------------------------------------------------------------
         # 5. Compute stimulus effect surfaces
         # ------------------------------------------------------------------
-        sampleRate = 1 / delta
-
-        unitPulseBasis = SpikeTrainCollection.generateUnitImpulseBasis(
-            basisWidth, 0.0, tmax, sampleRate,
-        )
-        basisMat = np.asarray(unitPulseBasis.data, dtype=float)  # (T, numBasis)
         basis_time = np.asarray(unitPulseBasis.time, dtype=float).ravel()
 
         # True stimulus effect (Poisson link, matching fitType for analysis)

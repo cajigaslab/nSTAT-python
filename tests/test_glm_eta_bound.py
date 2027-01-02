@@ -112,15 +112,9 @@ def test_poisson_predict_rate_still_uses_the_python_only_default_bound() -> None
 
 
 def test_glmfit_poisson_path_passes_matlab_eta_bound_to_the_fit(monkeypatch) -> None:
-    # Structural test, not an end-to-end large-eta fit: a real Newton-IRLS
-    # fit from beta=0 on a huge-count design (e.g. y ~ 1e11) does not
-    # converge to the MLE either way (it diverges from its first step,
-    # unlike MATLAB glmfit, which starts from startingVals(y) --
-    # Analysis.GLMFit does not mirror that initialization; see the module
-    # docstring's "glmfit starting-value gap" note), so asserting against
-    # its *output* there would pass vacuously once both sides overflow to
-    # the same inf. Instead, intercept the fit_poisson_glm call itself and
-    # check Analysis.GLMFit passes MATLAB's bound.
+    # Structural test: intercept the fit_poisson_glm call itself and check
+    # Analysis.GLMFit passes MATLAB's bound. tests/test_glm_start.py has the
+    # end-to-end fit with a large eta (y ~ 1e11).
     import nstat.analysis as analysis_mod
 
     captured_kwargs = {}
@@ -143,11 +137,9 @@ def test_glmfit_poisson_path_passes_matlab_eta_bound_to_the_fit(monkeypatch) -> 
 
 
 def test_glmfit_poisson_path_uses_unclipped_exp_not_predict_rate(monkeypatch) -> None:
-    # Fake a converged fit with a coefficient well past +-20 in magnitude
-    # (no real IRLS run needed -- beta=0 Newton genuinely diverges on a
-    # design extreme enough to need this, per the test above) and confirm
-    # Analysis.GLMFit's lambda_signal is the raw, unclipped exp(eta) that
-    # MATLAB's `data = exp(X*b)` computes, not exp(clip(eta, -20, 20))
+    # Fake a converged fit with a coefficient well past +-20 in magnitude and
+    # confirm Analysis.GLMFit's lambda_signal is the raw, unclipped exp(eta)
+    # that MATLAB's `data = exp(X*b)` computes, not exp(clip(eta, -20, 20))
     # (what calling PoissonGLMResult.predict_rate would give -- its own
     # default clip is unrelated to Analysis.GLMFit and intentionally
     # unchanged; see the module docstring). This is the real fails-before:

@@ -200,16 +200,17 @@ def _ksdiscrete(
             raise ValueError("random_values must match the number of inter-spike intervals")
 
     for r in range(rst.shape[0]):
+        # An interval starts in the bin after one spike and ends inside the
+        # bin of the next spike (MATLAB: ``qk(ind1+1:ind2-1)``, ``qk(ind2)``).
         ind1 = int(spike_indices[r])
         ind2 = int(spike_indices[r + 1])
-        last_idx = ind2 - 1
-        total = float(np.sum(qk[ind1:last_idx]))
-        qk_ind2 = float(qk[last_idx])
+        total = float(np.sum(qk[ind1 + 1:ind2]))
+        qk_ind2 = float(qk[ind2])
         delta = -(1.0 / qk_ind2) * np.log(1.0 - float(draws[r]) * (1.0 - np.exp(-qk_ind2)))
         if delta != 0.0:
             total += qk_ind2 * delta
         rst[r] = total
-        rstold[r] = float(np.sum(qk[ind1:ind2]))
+        rstold[r] = float(np.sum(qk[ind1 + 1:ind2 + 1]))
 
     rstsort = np.sort(rst)
     inrst = 1.0 / float(max(n_spikes - 1, 1))
@@ -634,6 +635,15 @@ def _extract_standard_errors(stat: Any, size: int) -> np.ndarray:
     return out
 
 
+def _is_plotted(standard_errors: np.ndarray) -> np.ndarray:
+    """Coefficients to draw: MATLAB leaves out those with a standard error of 100 or more.
+
+    The data do not determine them (an example is a history window in which the
+    neuron never fired again), and their error bar would hide all the others.
+    """
+    return ~(np.asarray(standard_errors, dtype=float) >= 100.0)
+
+
 def _extract_significance_mask(stat: Any, coeffs: np.ndarray, standard_errors: np.ndarray) -> np.ndarray:
     pvalues = _extract_stat_component(stat, ("p", "p_values", "pvalues", "pValues"))
     if pvalues is not None:
@@ -851,10 +861,10 @@ class FitResult:
         self.indicesToUniqueLabels = []
         self.flatMask = np.zeros((len(self.uniqueCovLabels), max(len(self.covLabels), 1)), dtype=int)
         for fit_idx, labels in enumerate(self.covLabels):
-            indices = [self.uniqueCovLabels.index(label) + 1 for label in labels]
+            indices = [self.uniqueCovLabels.index(label) for label in labels]
             self.indicesToUniqueLabels.append(indices)
             if indices:
-                self.flatMask[np.asarray(indices, dtype=int) - 1, fit_idx] = 1
+                self.flatMask[indices, fit_idx] = 1
 
         self.numHist = list(numHist)
         self.histObjects = list(histObjects)
@@ -995,7 +1005,7 @@ class FitResult:
         configs = ConfigCollection(
             [*(self.configs.configArray if self.configs is not None else []), *(other.configs.configArray if other.configs is not None else [])]
         )
-        return FitResult(
+        merged = FitResult(
             self.neuralSpikeTrain,
             [*self.covLabels, *other.covLabels],
             [*self.numHist, *other.numHist],
@@ -1014,6 +1024,19 @@ class FitResult:
             [*self.fitType, *other.fitType],
             fits=[*self.fits, *other.fits],
         )
+        merged._copy_diagnostics([(fit, idx) for fit in (self, other) for idx in range(fit.numResults)])
+        if self.validation is not None and other.validation is not None:
+            merged.validation = self.validation.mergeResults(other.validation)
+        return merged
+
+    def _copy_diagnostics(self, sources: Sequence[tuple[FitResult, int]]) -> None:
+        """Take the KS results of model k from *sources[k]*, a (fit result, model) pair."""
+        for k, (fit, idx) in enumerate(sources):
+            self.KSStats[k] = fit.KSStats[idx]
+            self.KSPvalues[k] = fit.KSPvalues[idx]
+            self.withinConfInt[k] = fit.withinConfInt[idx]
+            if idx in fit._diagnostic_cache:
+                self._diagnostic_cache[k] = fit._diagnostic_cache[idx]
 
     def getSubsetFitResult(self, subfits) -> "FitResult":
         """Return a new ``FitResult`` with only the selected fit indices (0-based)."""
@@ -1030,7 +1053,7 @@ class FitResult:
             [self.numHist[idx] for idx in zero_based],
             [self.histObjects[idx] for idx in zero_based],
             [self.ensHistObjects[idx] for idx in zero_based],
-            self.lambda_signal,
+            self.lambda_signal.getSubSignal(zero_based),
             [self.b[idx] for idx in zero_based],
             self.dev[zero_based],
             [self.stats[idx] for idx in zero_based],
@@ -1043,7 +1066,9 @@ class FitResult:
             [self.fitType[idx] for idx in zero_based],
             fits=[self.fits[idx] for idx in zero_based],
         )
-        subset.validation = self.validation
+        subset._copy_diagnostics([(self, idx) for idx in zero_based])
+        if self.validation is not None:
+            subset.validation = self.validation.getSubsetFitResult(zero_based)
         return subset
 
     def addParamsToFit(self, neuronNum, lambda_signal, b, dev, stats, AIC, BIC, logLL, configColl):
@@ -1089,7 +1114,7 @@ class FitResult:
         lambda_data = np.zeros((time_vec.size, self.numResults), dtype=float)
         for i in range(self.numResults):
             xval = self.XvalData[i] if i < len(self.XvalData) else self.XvalData[0]
-            lambda_data[:, i] = self.evalLambda(i + 1, xval)
+            lambda_data[:, i] = self.evalLambda(i, xval)
 
         lambda_val = Covariate(
             time_vec,
@@ -1102,19 +1127,8 @@ class FitResult:
         )
 
         delta = 1.0 / max(float(lambda_val.sampleRate), 1e-12)
-        # ``neuralSpikeTrain`` may be either a single train or a sequence
-        # (multi-trial fits).  Pick the canonical train consistently with
-        # other methods in this class (see lines 681–684).
-        if isinstance(self.neuralSpikeTrain, nspikeTrain):
-            _train = self.neuralSpikeTrain
-        elif isinstance(self.neuralSpikeTrain, Sequence) and len(self.neuralSpikeTrain) > 0:
-            _train = self.neuralSpikeTrain[0]
-        else:
-            raise ValueError(
-                "FitResult.computeValLambda: neuralSpikeTrain is empty "
-                "or has an unexpected type"
-            )
-        y = _train.getSigRep().dataToMatrix().reshape(-1)
+        # The train of the fit covers the training window.
+        y = self._primary_spike_train().getSigRep(delta, float(time_vec[0]), float(time_vec[-1])).dataToMatrix().reshape(-1)
         # Truncate or pad y to match validation lambda length
         n = min(y.size, lambda_data.shape[0])
         logLL_arr = np.zeros(self.numResults, dtype=float)
@@ -1133,10 +1147,10 @@ class FitResult:
         self.indicesToUniqueLabels = []
         self.flatMask = np.zeros((len(self.uniqueCovLabels), max(len(self.covLabels), 1)), dtype=int)
         for fit_idx, labels in enumerate(self.covLabels):
-            indices = [self.uniqueCovLabels.index(label) + 1 for label in labels]
+            indices = [self.uniqueCovLabels.index(label) for label in labels]
             self.indicesToUniqueLabels.append(indices)
             if indices:
-                self.flatMask[np.asarray(indices, dtype=int) - 1, fit_idx] = 1
+                self.flatMask[indices, fit_idx] = 1
         return self
 
     def getPlotParams(self):
@@ -1198,15 +1212,26 @@ class FitResult:
         return time, rate
 
     def _primary_spike_train(self) -> nspikeTrain:
+        """Return the spike train that the rate describes.
+
+        The rate of a fit over several trials has the trials one after the
+        other, so their spike trains are joined in the same way, as in MATLAB.
+        """
         if isinstance(self.neuralSpikeTrain, nspikeTrain):
             return self.neuralSpikeTrain
         if isinstance(self.neuralSpikeTrain, Sequence) and self.neuralSpikeTrain:
-            return self.neuralSpikeTrain[0]
+            if len(self.neuralSpikeTrain) == 1:
+                return self.neuralSpikeTrain[0]
+            from .trial import SpikeTrainCollection
+
+            return SpikeTrainCollection(list(self.neuralSpikeTrain)).toSpikeTrain()
         raise TypeError("FitResult does not contain a MATLAB-style neural spike train")
 
-    def _compute_diagnostics(self, fit_num: int = 0, *, dt_correction: int = 1) -> dict[str, np.ndarray | float]:
-        if fit_num in self._diagnostic_cache:
-            return self._diagnostic_cache[fit_num]
+    def _compute_diagnostics(self, fit_num: int = 0, *, dt_correction: int | None = None) -> dict[str, np.ndarray | float]:
+        cached = self._diagnostic_cache.get(fit_num)
+        if cached is not None and dt_correction in (None, cached["dt_correction"]):
+            return cached
+        dt_correction = 1 if dt_correction is None else int(dt_correction)
 
         time, rate_hz = self._lambda_series(fit_num)
         dt = float(np.median(np.diff(time))) if time.size > 1 else 1.0
@@ -1265,6 +1290,7 @@ class FitResult:
         else:
             coeff_labels = [f"b_{idx + 1}" for idx in range(coeffs.size)]
         diagnostics: dict[str, np.ndarray | float] = {
+            "dt_correction": dt_correction,
             "time": time,
             "rate_hz": rate_hz,
             "counts": counts,
@@ -1315,8 +1341,12 @@ class FitResult:
         self.invGausStats = {"X": gaussianized, "rhoSig": acf.tolist(), "confBoundSig": [acf_ci]}
         return diagnostics
 
-    def computeKSStats(self, fit_num: int = 0, *, dt_correction: int = 1) -> dict[str, float]:
-        """Return KS statistic, p-value, and within-CI flag for *fit_num*."""
+    def computeKSStats(self, fit_num: int = 0, *, dt_correction: int | None = None) -> dict[str, float]:
+        """Return KS statistic, p-value, and within-CI flag for *fit_num*.
+
+        *dt_correction* switches the correction for discrete time on (1) or
+        off (0).  By default it stays as it was for this model (at first, on).
+        """
         diag = self._compute_diagnostics(fit_num, dt_correction=dt_correction)
         return {
             "ks_stat": float(diag["ks_stat"]),
@@ -1384,7 +1414,13 @@ class FitResult:
         return residual
 
     def evalLambda(self, fit_num: int = 0, newData=None) -> np.ndarray:
-        """Evaluate λ(t) = exp(X·β) · sampleRate on *newData* (Matlab ``evalLambda``)."""
+        """Evaluate the rate of model *fit_num*, in spikes/s, on *newData* (Matlab ``evalLambda``).
+
+        *newData* is a matrix with one column, or a list with one array, for
+        each coefficient, in the order of the coefficients.  The last ones
+        may be left out when they are history terms; these then count as
+        zero.  The constant may be left out if it is the first coefficient.
+        """
         coeffs = self._rawCoeffs(fit_num)
         x = np.asarray(newData if newData is not None else [], dtype=float)
         if x.ndim == 0:
@@ -1395,22 +1431,24 @@ class FitResult:
             arrays = [np.asarray(item, dtype=float).reshape(-1) for item in newData]
             x = np.column_stack(arrays)
         n_hist = int(self.numHist[fit_num]) if fit_num < len(self.numHist) else 0
-        if x.shape[1] >= coeffs.size:
-            eta = x[:, : coeffs.size] @ coeffs
-        elif x.shape[1] >= max(coeffs.size - 1, 0):
-            eta = coeffs[0] + x[:, : coeffs.size - 1] @ coeffs[1:]
-        elif n_hist and x.shape[1] >= coeffs.size - n_hist:
-            eta = x[:, : coeffs.size - n_hist] @ coeffs[: coeffs.size - n_hist]
-        elif n_hist and x.shape[1] >= coeffs.size - n_hist - 1:
-            use = coeffs.size - n_hist - 1
-            eta = coeffs[0] + x[:, :use] @ coeffs[1 : use + 1]
-        else:
+        first_hist = coeffs.size - n_hist
+        # With one history term, all but one column means: no history.
+        if x.shape[1] == first_hist - 1 or (x.shape[1] == coeffs.size - 1 and n_hist != 1):
+            x = np.column_stack([np.ones(x.shape[0]), x])
+        used = min(x.shape[1], coeffs.size)
+        if used < first_hist:
             raise ValueError("newData does not align with the fitted coefficient count")
-        rate = np.exp(np.clip(eta, -20.0, 20.0)) * float(self.lambda_signal.sampleRate)
+        mass = np.exp(np.clip(x[:, :used] @ coeffs[:used], -20.0, 20.0))
+        if self.fitType[fit_num] == "binomial":
+            mass = mass / (1.0 + mass)
+        rate = mass * float(self.lambda_signal.sampleRate)
         return rate.reshape(np.asarray(newData[0] if isinstance(newData, list) else x[:, 0]).shape) if x.size else rate
 
     def computePlotParams(self, fit_num: int | None = None):
-        """Compute the aligned coefficient / SE / significance arrays for plotting."""
+        """Compute the aligned coefficient / SE / significance arrays for plotting.
+
+        Coefficients with a standard error of 100 or more are NaN, as in MATLAB.
+        """
         del fit_num
         if not self.uniqueCovLabels:
             self.mapCovLabelsToUniqueLabels()
@@ -1422,8 +1460,10 @@ class FitResult:
         for result_index in range(self.numResults):
             coeffs, labels, se = self.getCoeffsWithLabels(result_index)
             sig = _extract_significance_mask(self.stats[result_index] if result_index < len(self.stats) else None, coeffs, se)
-            for coeff_value, coeff_se, coeff_sig, label in zip(coeffs, se, sig, labels, strict=False):
-                if label not in self.uniqueCovLabels:
+            for coeff_value, coeff_se, coeff_sig, label, plotted in zip(
+                coeffs, se, sig, labels, _is_plotted(se), strict=False
+            ):
+                if label not in self.uniqueCovLabels or not plotted:
                     continue
                 row = self.uniqueCovLabels.index(label)
                 b_act[row, result_index] = coeff_value
@@ -1514,8 +1554,10 @@ class FitResult:
 
         Matches Matlab FitResult.plotCoeffs: when *fit_num* is ``None``
         (default) all fits are overlaid with per-fit colours, errorbar
-        plots with ±1 SE, and asterisks (*) above significant coefficients
-        (p < 0.05).  Includes a legend matching Matlab's lambda dataLabels.
+        plots with 95% intervals (±1.96 SE), and asterisks (*) above
+        significant coefficients (p < 0.05).  A coefficient with a standard
+        error of 100 or more is left out.  Includes a legend matching
+        Matlab's lambda dataLabels.
         """
         if fit_num is None:
             fit_nums = list(range(self.numResults))
@@ -1556,6 +1598,8 @@ class FitResult:
             sig = np.asarray(diag["coeff_sig"], dtype=float)
             fit_labels = list(np.asarray(diag["coeff_labels"], dtype=object))
             xpos = np.array([label_to_x[lbl] for lbl in fit_labels])
+            plotted = _is_plotted(se)
+            coeffs, se, sig, xpos = coeffs[plotted], se[plotted], sig[plotted], xpos[plotted]
             color = _SEQ_COLORS[i % len(_SEQ_COLORS)]
             valid_se = np.where(np.isfinite(se), se, 0.0)
             # MATLAB plots 95% CI = 1.96 * SE as error bars
@@ -1603,7 +1647,7 @@ class FitResult:
         # Add legend matching MATLAB: uses lambda dataLabels with NorthEast placement
         if errorbar_handles and lambda_labels:
             legend_labels = [
-                _format_coeff_label(lambda_labels[min(fn - 1, len(lambda_labels) - 1)])
+                _format_coeff_label(lambda_labels[min(fn, len(lambda_labels) - 1)])
                 for fn in fit_nums
             ]
             ax.legend(errorbar_handles, legend_labels, loc="upper right", fontsize=10)
@@ -1921,11 +1965,13 @@ class FitResult:
             spine.set_linewidth(1.0)
         return ax
 
-    def plotResidual(self, fit_num: int | list[int] | None = None, handle=None):
+    def plotResidual(self, fit_num: int | list[int] | None = None, handle=None, *, windowSize: float = 0.01):
         """Plot the martingale residual M(t) for one or more fits.
 
         Matches Matlab ``plotResidual``: plots all residuals with per-fit
-        colours and a legend using ``lambda.dataLabels``.
+        colours and a legend using ``lambda.dataLabels``.  The residual is
+        taken over windows of *windowSize* seconds (10 ms, as in MATLAB), or
+        over one time bin where that is longer.
         """
         if fit_num is None:
             fit_nums = list(range(self.numResults))
@@ -1942,8 +1988,12 @@ class FitResult:
             else []
         )
         n_fits = len(fit_nums)
+        time = self._lambda_series(fit_nums[0])[0] if fit_nums else np.empty(0)
+        if time.size > 1:
+            windowSize = max(windowSize, float(np.median(np.diff(time))))
+        peak = 0.0
         for i, fn in enumerate(fit_nums):
-            residual = self.computeFitResidual(fn)
+            residual = self.computeFitResidual(fn, windowSize=windowSize)
             color = _SEQ_COLORS[i % len(_SEQ_COLORS)]
             label = _ensure_mathtext(
                 data_labels[fn] if fn < len(data_labels) else f"Model {fn + 1}"
@@ -1963,6 +2013,7 @@ class FitResult:
             if t.size:
                 ax.plot(t, y, marker="o", linestyle="none",
                         color=color, markersize=2.0, alpha=alpha, zorder=z)
+                peak = float(np.max(np.abs(y[np.isfinite(y)]), initial=peak))
         ax.axhline(0.0, color="0.4", linewidth=1.0, linestyle="--")
         if len(fit_nums) > 1:
             ax.legend(loc="upper right", fontsize=8)
@@ -1970,9 +2021,9 @@ class FitResult:
         ax.set_ylabel("", fontname="Arial", fontsize=12, fontweight="bold")
         ax.set_title("Point Process Residual",
                       fontweight="bold", fontsize=11, fontname="Arial")
-        # Match MATLAB: y-axis fixed to [-2, 2] so the two traces aren't
-        # crammed and a comparable visual scale is used across diagnostics.
-        ax.set_ylim(-2.0, 2.0)
+        # As in MATLAB: symmetric about zero, with 10% of room.
+        if peak > 0.0:
+            ax.set_ylim(-1.1 * peak, 1.1 * peak)
         ax.tick_params(length=6, width=1)
         for spine in ax.spines.values():
             spine.set_linewidth(1.0)
@@ -2151,25 +2202,22 @@ class FitSummary:
         )
         return self.uniqueCovLabels
 
-    def getDiffAIC(self, idx: int = 1) -> np.ndarray:
+    def getDiffAIC(self, idx: int = 0) -> np.ndarray:
         """Return ΔAIC relative to config *idx* (0-based)."""
         if self.numResults > 1:
-            keep = [col for col in range(self.AIC.shape[1]) if col != (idx - 1)]
-            return self.AIC[:, keep] - self.AIC[:, [idx - 1]]
+            return np.delete(self.AIC - self.AIC[:, [idx]], idx, axis=1)
         return self.AIC.copy()
 
-    def getDiffBIC(self, idx: int = 1) -> np.ndarray:
+    def getDiffBIC(self, idx: int = 0) -> np.ndarray:
         """Return ΔBIC relative to config *idx* (0-based)."""
         if self.numResults > 1:
-            keep = [col for col in range(self.BIC.shape[1]) if col != (idx - 1)]
-            return self.BIC[:, keep] - self.BIC[:, [idx - 1]]
+            return np.delete(self.BIC - self.BIC[:, [idx]], idx, axis=1)
         return self.BIC.copy()
 
-    def getDifflogLL(self, idx: int = 1) -> np.ndarray:
+    def getDifflogLL(self, idx: int = 0) -> np.ndarray:
         """Return Δlog-likelihood relative to config *idx* (0-based)."""
         if self.numResults > 1:
-            keep = [col for col in range(self.logLL.shape[1]) if col != (idx - 1)]
-            return self.logLL[:, keep] - self.logLL[:, [idx - 1]]
+            return np.delete(self.logLL - self.logLL[:, [idx]], idx, axis=1)
         return self.logLL.copy()
 
     def binCoeffs(self, minVal=-12.0, maxVal=12.0, binSize=0.1):
@@ -2438,8 +2486,12 @@ class FitSummary:
         fig.tight_layout()
         return fig
 
-    def boxPlot(self, X, diffIndex: int = 1, h=None, dataLabels=None, **kwargs):
-        """General-purpose box-plot of *X* columns with fit-name labels."""
+    def boxPlot(self, X, diffIndex: int = 0, h=None, dataLabels=None, **kwargs):
+        """General-purpose box-plot of *X* columns with fit-name labels.
+
+        When *X* holds differences from config *diffIndex* (0-based), as
+        :meth:`getDiffAIC` returns them, the name of that config is left out.
+        """
         del kwargs
         ax = h if h is not None else plt.subplots(1, 1, figsize=(6.0, 3.5))[1]
         values = np.asarray(X, dtype=float)
@@ -2450,7 +2502,7 @@ class FitSummary:
         elif values.shape[1] == len(self.fitNames):
             labels = list(self.fitNames)
         elif values.shape[1] == max(len(self.fitNames) - 1, 1):
-            labels = [name for idx, name in enumerate(self.fitNames, start=1) if idx != diffIndex]
+            labels = [name for idx, name in enumerate(self.fitNames) if idx != diffIndex]
         else:
             labels = list(self.fitNames[: values.shape[1]])
         ax.boxplot(values, **{_MPL_TICK_LABELS_KEY: labels})

@@ -7,14 +7,17 @@ from pathlib import Path
 
 import numpy as np
 from scipy.io import loadmat
-from scipy.signal import correlate, correlation_lags
 from scipy.special import expit
+from scipy.stats import pearsonr
 
-from .analysis import psth
+from .analysis import Analysis, psth
+from .core import Covariate, nspikeTrain
 from .data_manager import ensure_example_data
 from .decoding_algorithms import DecodingAlgorithms
+from .fit import FitResult
 from .glm import fit_poisson_glm
 from .simulation import simulate_poisson_from_rate
+from .trial import ConfigColl, CovColl, Trial, TrialConfig, nstColl
 from .zernike import zernike_basis_from_cartesian
 
 
@@ -125,20 +128,6 @@ def _binned_series(time_s: np.ndarray, values: np.ndarray, bin_width_s: float) -
     return binned_time, binned_values
 
 
-def _coefficient_intervals(x: np.ndarray, result, offset: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    x_arr = np.asarray(x, dtype=float)
-    offset_arr = np.asarray(offset, dtype=float).reshape(-1)
-    x_aug = np.column_stack([np.ones(x_arr.shape[0], dtype=float), x_arr])
-    beta = np.concatenate([[result.intercept], np.asarray(result.coefficients, dtype=float)])
-    lam = np.exp(np.clip(x_aug @ beta + offset_arr, -20.0, 20.0))
-    hess = x_aug.T @ (lam[:, None] * x_aug)
-    cov = np.linalg.pinv(hess)
-    se = np.sqrt(np.clip(np.diag(cov), 0.0, None))
-    lower = beta - 1.96 * se
-    upper = beta + 1.96 * se
-    return beta, lower, upper
-
-
 def _load_mepsc_times_seconds(path: Path) -> np.ndarray:
     if not path.exists():
         if _allow_synthetic_data():
@@ -246,7 +235,67 @@ def run_experiment1(data_dir: Path, *, return_payload: bool = False) -> dict[str
     return summary, payload
 
 
-def run_experiment2(data_dir: Path, *, return_payload: bool = False) -> dict[str, float] | tuple[dict[str, float], dict[str, object]]:
+def _model_panels(fit: FitResult, fit_num: int) -> dict[str, object]:
+    """Return what MATLAB's ``plotResults`` draws for one model, as arrays."""
+    diag = fit._compute_diagnostics(fit_num)
+    u = np.asarray(diag["uniforms"], dtype=float)
+    rho, p_value = pearsonr(u[:-1], u[1:])
+    return {
+        "ks_ideal": diag["ks_ideal"],
+        "ks_empirical": diag["ks_empirical"],
+        "ks_ci": diag["ks_ci"],
+        "acf_lags": diag["acf_lags"],
+        "acf": diag["acf_values"],
+        "acf_ci": float(diag["acf_ci"]),
+        "seq_corr": {"uj": u[:-1], "uj1": u[1:], "rho": float(rho), "p": float(p_value)},
+        "coefficients": _coefficient_panel(fit, fit_num),
+        "residual": fit.computeFitResidual(fit_num, windowSize=0.01),
+    }
+
+
+def _coefficient_panel(fit: FitResult, fit_num: int) -> dict[str, object]:
+    """Coefficients and 95% intervals: history windows, then baseline and stimulus."""
+    values, labels, se = fit.getCoeffsWithLabels(fit_num)
+    order = [i for i, name in enumerate(labels) if name.startswith("[")]
+    order += [labels.index(name) for name in ("\\mu", "stim") if name in labels]
+    values, se = np.asarray(values, dtype=float)[order], np.asarray(se, dtype=float)[order]
+    return {
+        "names": [labels[i].replace("\\mu", "μ") for i in order],
+        "values": values,
+        "lower": values - 1.96 * se,
+        "upper": values + 1.96 * se,
+    }
+
+
+def run_experiment2(
+    data_dir: Path, *, num_windows: int = 32, seed: int = 0, return_payload: bool = False
+) -> dict[str, float] | tuple[dict[str, float], dict[str, object]]:
+    """Whisker stimulus and thalamic neuron: stimulus lag, stimulus and history effect.
+
+    The steps of MATLAB ``nSTATPaperExamples.m`` (Experiment 2), with nSTAT's
+    own analysis:
+
+    1. Fit a constant rate.  The stimulus lag is the peak, within one second,
+       of the cross-covariance of its residual with the stimulus.
+    2. Shift the stimulus by that lag.
+    3. Add history windows one at a time, log-spaced up to one second.  Keep
+       the smaller of the two models that AIC and BIC choose.
+    4. Compare baseline, baseline + stimulus, and baseline + stimulus + history.
+
+    Parameters
+    ----------
+    data_dir : Path
+        Folder of the example data.
+    num_windows : int, default 32
+        Number of log-spaced window times before they are rounded to 1 ms:
+        32 in the paper script, 30 in ``ExplicitStimulusWhiskerData.m``.
+    seed : int, default 0
+        Seed of the uniform draws of the discrete-time KS test.
+    return_payload : bool, default False
+        Also return the arrays that the notebooks plot.
+    """
+    from .extras.matlab_rng import seeded_global_rng
+
     path = data_dir / "Explicit Stimulus" / "Dir3" / "Neuron1" / "Stim2" / "trngdataBis.mat"
     d = _loadmat_checked(path)
     if d is None:
@@ -260,229 +309,109 @@ def run_experiment2(data_dir: Path, *, return_payload: bool = False) -> dict[str
         stim_raw = np.asarray(d["t"], dtype=float).reshape(-1)
         y = np.asarray(d["y"], dtype=float).reshape(-1)
 
-    dt = 0.001
-    stim = stim_raw / 10.0
-    stim_vel = np.gradient(stim, dt)
-    hist = _history_matrix(y, [1, 2, 3, 4, 5])
+    sample_rate = 1000
+    dt = 1.0 / sample_rate
+    time = np.arange(y.shape[0], dtype=float) * dt
+    spike_times = time[y > 0.5]
+    stim_mm = stim_raw / 10.0
+    baseline = Covariate(time, np.ones(time.size), "Baseline", "time", "s", "", ["\\mu"])
 
-    x1 = np.zeros((y.shape[0], 0), dtype=float)
-    x2 = np.column_stack([stim, stim_vel])
-    x3 = np.column_stack([stim, stim_vel, hist])
-    offset = np.full(y.shape[0], np.log(dt), dtype=float)
+    def fit_models(stimulus: Covariate, *models: tuple[str, list[list[str]], np.ndarray | list[float]]) -> FitResult:
+        trial = Trial(nstColl(nspikeTrain(spike_times)), CovColl([stimulus, baseline]))
+        configs = ConfigColl([TrialConfig(covs, sample_rate, history, [], name=name) for name, covs, history in models])
+        return Analysis.RunAnalysisForAllNeurons(trial, configs, 0)
 
-    m1 = fit_poisson_glm(x1, y, offset=offset)
-    m2 = fit_poisson_glm(x2, y, offset=offset)
-    m3 = fit_poisson_glm(x3, y, offset=offset)
+    only_baseline = [["Baseline", "\\mu"]]
+    with_stimulus = [["Baseline", "\\mu"], ["Stimulus", "stim"]]
+    with seeded_global_rng(seed):
+        displacement = Covariate(time, stim_mm, "Stimulus", "time", "s", "mm", ["stim"])
+        constant = fit_models(displacement, ("Baseline", only_baseline, []))
+        xcov = constant.computeFitResidual().xcov(displacement).windowedSignal([0, 1])
+        peak_lag_s = float(xcov.findGlobalPeak("maxima")[0][0])
 
-    aic1, bic1 = _aic_bic(m1.log_likelihood, y.shape[0], 1)
-    aic2, bic2 = _aic_bic(m2.log_likelihood, y.shape[0], 3)
-    aic3, bic3 = _aic_bic(m3.log_likelihood, y.shape[0], 8)
-    lam1 = m1.predict_rate(x1, offset=offset)
-    lam2 = m2.predict_rate(x2, offset=offset)
-    lam3 = m3.predict_rate(x3, offset=offset)
+        # MATLAB keeps the shifted stimulus in volts, as recorded.
+        shifted = Covariate(time, stim_raw, "Stimulus", "time", "s", "V", ["stim"]).shift(peak_lag_s)
+        window_times = np.concatenate([[0.0], np.logspace(np.log10(dt), 0.0, num_windows)])
+        window_times = np.unique(np.round(window_times * sample_rate) / sample_rate)
+        scan = Analysis.computeHistLagForAll(
+            Trial(nstColl(nspikeTrain(spike_times)), CovColl([shifted, baseline])),
+            window_times, with_stimulus, "BNLRCG", 0, sample_rate, 0,
+        )[0]
+        # Model i has the first i windows; model 0 has none.
+        delta_aic = np.asarray(scan.AIC, dtype=float) - float(scan.AIC[0])
+        delta_bic = np.asarray(scan.BIC, dtype=float) - float(scan.BIC[0])
+        n_windows = 1 + int(min(np.argmin(delta_aic[1:]), np.argmin(delta_bic[1:])))
 
-    u1 = _time_rescaled_uniforms(y, lam1)
-    u2 = _time_rescaled_uniforms(y, lam2)
-    u3 = _time_rescaled_uniforms(y, lam3)
-    ks_ideal, ks1_emp, ks_ci = _ks_curve(u1)
-    _, ks2_emp, _ = _ks_curve(u2)
-    _, ks3_emp, _ = _ks_curve(u3)
+        models = fit_models(
+            shifted,
+            ("Baseline", only_baseline, []),
+            ("Baseline+Stimulus", with_stimulus, []),
+            ("Baseline+Stimulus+Hist", with_stimulus, window_times[:n_windows + 1]),
+        )
+        panels = [_model_panels(models, k) for k in range(3)]
 
-    selection_n = int(min(6000, y.shape[0]))
-    candidate_q = np.arange(1, 29, dtype=int)
-    ks_stats = np.zeros(candidate_q.shape[0], dtype=float)
-    aic_series = np.zeros(candidate_q.shape[0], dtype=float)
-    bic_series = np.zeros(candidate_q.shape[0], dtype=float)
-    y_sel = y[:selection_n]
-    stim_sel = stim[:selection_n]
-    stim_vel_sel = stim_vel[:selection_n]
-    offset_sel = offset[:selection_n]
-    full_hist = _history_matrix(y_sel, list(range(1, int(candidate_q[-1]) + 1)))
-    for idx, q in enumerate(candidate_q.tolist()):
-        x_sel = np.column_stack([stim_sel, stim_vel_sel, full_hist[:, :q]])
-        model_q = fit_poisson_glm(x_sel, y_sel, offset=offset_sel, max_iter=45)
-        lam_q = model_q.predict_rate(x_sel, offset=offset_sel)
-        uq = _time_rescaled_uniforms(y_sel, lam_q)
-        ideal_q, emp_q, _ = _ks_curve(uq)
-        ks_stats[idx] = float(np.max(np.abs(emp_q - ideal_q))) if ideal_q.size else 0.0
-        aic_q, bic_q = _aic_bic(model_q.log_likelihood, y_sel.shape[0], x_sel.shape[1] + 1)
-        aic_series[idx] = aic_q
-        bic_series[idx] = bic_q
-
-    delta_aic = aic_series - aic_series[0]
-    delta_bic = bic_series - bic_series[0]
-
-    # MATLAB Summary.plotSummary: per-window coefficient errorbar panel needs values+CIs for each scan iteration.
-    scan_coef_values: list[np.ndarray] = []
-    scan_coef_lower: list[np.ndarray] = []
-    scan_coef_upper: list[np.ndarray] = []
-    scan_coef_names: list[list[str]] = []
-    for idx, q in enumerate(candidate_q.tolist()):
-        x_sel = np.column_stack([stim_sel, stim_vel_sel, full_hist[:, :q]])
-        model_q = fit_poisson_glm(x_sel, y_sel, offset=offset_sel, max_iter=45)
-        beta_q, lower_q, upper_q = _coefficient_intervals(x_sel, model_q, offset_sel)
-        # Order: history bins [0..q*dt], constant μ, stim, stim_vel
-        n_hist = q
-        coefs_hist = beta_q[3 : 3 + n_hist]
-        low_hist = lower_q[3 : 3 + n_hist]
-        up_hist = upper_q[3 : 3 + n_hist]
-        names_hist = [f"[{(i)*dt:.3f},{(i+1)*dt:.3f}]" for i in range(n_hist)]
-        coefs_full = np.concatenate([coefs_hist, [beta_q[0], beta_q[1], beta_q[2]]])
-        low_full = np.concatenate([low_hist, [lower_q[0], lower_q[1], lower_q[2]]])
-        up_full = np.concatenate([up_hist, [upper_q[0], upper_q[1], upper_q[2]]])
-        names_full = names_hist + ["μ", "stim", "stim_vel"]
-        scan_coef_values.append(coefs_full)
-        scan_coef_lower.append(low_full)
-        scan_coef_upper.append(up_full)
-        scan_coef_names.append(names_full)
-
-    # MATLAB: results.Residual.xcov(stim).windowedSignal([0,1]).plot.
-    # The cross-covariance is between the BASELINE point-process residual M(t_k) = cumsum(y - lam1)
-    # and the raw stimulus, NOT between the spike train and the stimulus. Using the residual
-    # preserves the stimulus-locked oscillatory peaks across [0, 1] s that MATLAB renders.
-    xcorr_window = int(min(20000, y.shape[0]))
-    resid_xcov = np.cumsum(y[:xcorr_window].astype(float) - lam1[:xcorr_window].astype(float))
-    stim_xcov = stim[:xcorr_window].astype(float)
-    xcorr = correlate(
-        resid_xcov - np.mean(resid_xcov),
-        stim_xcov - np.mean(stim_xcov),
-        mode="full",
-        method="fft",
-    )
-    lags = correlation_lags(xcorr_window, xcorr_window, mode="full")
-    keep = np.abs(lags) <= 1000
-    xcorr = xcorr[keep]
-    lags_s = lags[keep] * dt
-    positive = lags_s >= 0.0
-    lags_s = lags_s[positive]
-    xcorr = xcorr[positive]
-    peak_idx = int(np.argmax(xcorr))
-    peak_lag_s = float(lags_s[peak_idx])
-
-    coef_beta, coef_lower, coef_upper = _coefficient_intervals(x3, m3, offset)
-    coef_names = [f"[{i*dt:.3f},{(i+1)*dt:.3f}]" for i in range(hist.shape[1])]
-    coef_names.extend(["μ", "stim"])
-    coef_values = np.concatenate([coef_beta[3:], [coef_beta[0], coef_beta[1]]])
-    coef_lower_plot = np.concatenate([coef_lower[3:], [coef_lower[0], coef_lower[1]]])
-    coef_upper_plot = np.concatenate([coef_upper[3:], [coef_upper[0], coef_upper[1]]])
-
-    # MATLAB plotResults companion fields: ACF of rescaled uniforms, sequential corr u_{j+1} vs u_j,
-    # GLM coefficient intervals per model, and point-process residual M(t_k).
-    def _seq_corr(u: np.ndarray) -> tuple[float, float, np.ndarray, np.ndarray]:
-        u_arr = np.asarray(u, dtype=float).reshape(-1)
-        if u_arr.size < 3:
-            return 0.0, 1.0, u_arr, u_arr
-        a, b = u_arr[:-1], u_arr[1:]
-        a_mean, b_mean = float(np.mean(a)), float(np.mean(b))
-        num = float(np.sum((a - a_mean) * (b - b_mean)))
-        den = float(np.sqrt(np.sum((a - a_mean) ** 2) * np.sum((b - b_mean) ** 2)))
-        rho = num / den if den > 0 else 0.0
-        # approx p-value via Fisher transform
-        n = a.size
-        if abs(rho) >= 1.0 or n < 4:
-            pval = 0.0 if abs(rho) >= 1.0 else 1.0
-        else:
-            z = 0.5 * np.log((1.0 + rho) / (1.0 - rho)) * np.sqrt(max(n - 3, 1))
-            from math import erfc
-            pval = float(erfc(abs(z) / np.sqrt(2.0)))
-        return float(rho), float(pval), a, b
-
-    def _residual(y_in: np.ndarray, lam_in: np.ndarray) -> np.ndarray:
-        # M(t_k) = cumulative (count - intensity) in spikes (dimensionless)
-        return np.cumsum(np.asarray(y_in, dtype=float) - np.asarray(lam_in, dtype=float))
-
-    acf_max_lag = 50
-    acf_lags1, acf_vals1 = _autocorrelation(u1, acf_max_lag)
-    acf_lags2, acf_vals2 = _autocorrelation(u2, acf_max_lag)
-    acf_lags3, acf_vals3 = _autocorrelation(u3, acf_max_lag)
-    acf_ci_val = 1.96 / np.sqrt(max(u1.size, 1))
-
-    rho1, p1, uj1_a, uj1_b = _seq_corr(u1)
-    rho2, p2, uj2_a, uj2_b = _seq_corr(u2)
-    rho3, p3, uj3_a, uj3_b = _seq_corr(u3)
-
-    # Per-model coefficient intervals (intercept + covariates). Model 1: intercept only.
-    m1_x = np.zeros((y.shape[0], 0), dtype=float)
-    beta1, low1, up1 = _coefficient_intervals(m1_x, m1, offset)
-    beta2, low2, up2 = _coefficient_intervals(x2, m2, offset)
-    beta3, low3, up3 = _coefficient_intervals(x3, m3, offset)
-    coef_names_m1 = ["μ"]
-    coef_names_m2 = ["μ", "stim", "stim_vel"]
-    coef_names_m3 = ["μ", "stim", "stim_vel"] + [f"hist{i+1}" for i in range(hist.shape[1])]
-
-    # Point-process residual restricted to the 0..50s view window (or full range; MATLAB uses analysis span)
-    resid_view_n = int(min(int(round(50.0 / dt)), y.shape[0]))
-    residual_t = np.arange(resid_view_n, dtype=float) * dt
-    residual_m1 = _residual(y[:resid_view_n], lam1[:resid_view_n])
-    residual_m2 = _residual(y[:resid_view_n], lam2[:resid_view_n])
-    residual_m3 = _residual(y[:resid_view_n], lam3[:resid_view_n])
-
+    aic, bic = np.asarray(models.AIC, dtype=float), np.asarray(models.BIC, dtype=float)
     summary = {
         "n_samples": float(y.shape[0]),
-        "model1_aic": aic1,
-        "model2_aic": aic2,
-        "model3_aic": aic3,
-        "model1_bic": bic1,
-        "model2_bic": bic2,
-        "model3_bic": bic3,
+        "model1_aic": float(aic[0]),
+        "model2_aic": float(aic[1]),
+        "model3_aic": float(aic[2]),
+        "model1_bic": float(bic[0]),
+        "model2_bic": float(bic[1]),
+        "model3_bic": float(bic[2]),
         "peak_lag_seconds": peak_lag_s,
+        "num_history_windows": float(n_windows),
     }
     if not return_payload:
         return summary
 
     view_n = int(min(int(round(21.0 / dt)), y.shape[0]))
+    scan_coefs = [_coefficient_panel(scan, k) for k in range(window_times.size)]
+    chosen = panels[2]["coefficients"]
     # MATLAB nSTATPaperExamples.m: nst2.setMaxTime(21) mutates nst2 only; nst (unclipped)
     # is what nst.plot draws -- so the raster spans the full recording (~50.73 s, ~966 spikes).
     # Expose the full-length spike train and time vector so the notebook can mirror MATLAB.
-    # MATLAB plots data.t in raw volts (0..9.953 V); the /10 normalization is GLM-internal only.
+    # MATLAB plots data.t in raw volts (0..9.953 V) and, divided by 10, in mm.
     payload = {
-        "time_s": np.arange(view_n, dtype=float) * dt,
+        "time_s": time[:view_n],
         "spike_indicator": y[:view_n],
-        "stimulus": stim[:view_n],
+        "stimulus": stim_mm[:view_n],
         "stimulus_raw_v": stim_raw,
         "spike_indicator_full": y,
-        "time_s_full": np.arange(y.shape[0], dtype=float) * dt,
-        "velocity": stim_vel[:view_n],
-        "xcorr_lags_s": lags_s,
-        "xcorr_values": xcorr,
-        "history_windows": candidate_q.astype(float),
-        "ks_stats": ks_stats,
+        "time_s_full": time,
+        "velocity": np.gradient(stim_mm, dt)[:view_n],
+        "xcorr_lags_s": np.asarray(xcov.time, dtype=float).reshape(-1),
+        "xcorr_values": np.asarray(xcov.data, dtype=float).reshape(-1),
+        # Model selection: entry i has i history windows, entry 0 has none.
+        "history_times_s": window_times,
+        "history_windows": np.arange(window_times.size, dtype=float),
+        "ks_stats": np.asarray(scan.KSStats, dtype=float).reshape(-1),
         "delta_aic": delta_aic,
         "delta_bic": delta_bic,
-        "ks_ideal": ks_ideal,
-        "ks_const_empirical": ks1_emp,
-        "ks_stim_empirical": ks2_emp,
-        "ks_hist_empirical": ks3_emp,
-        "ks_ci": ks_ci,
-        "coef_names": coef_names,
-        "coef_values": coef_values,
-        "coef_lower": coef_lower_plot,
-        "coef_upper": coef_upper_plot,
-        # ACF of rescaled ISIs (per model)
-        "acf_lags": acf_lags1,
-        "acf_m1": acf_vals1,
-        "acf_m2": acf_vals2,
-        "acf_m3": acf_vals3,
-        "acf_ci": float(acf_ci_val),
-        # Sequential correlation u_{j+1} vs u_j with summary statistics
-        "seq_corr_m1": {"uj": uj1_a, "uj1": uj1_b, "rho": rho1, "p": p1},
-        "seq_corr_m2": {"uj": uj2_a, "uj1": uj2_b, "rho": rho2, "p": p2},
-        "seq_corr_m3": {"uj": uj3_a, "uj1": uj3_b, "rho": rho3, "p": p3},
-        # GLM coefficient intervals per model
-        "glm_m1": {"names": coef_names_m1, "values": beta1, "lower": low1, "upper": up1},
-        "glm_m2": {"names": coef_names_m2, "values": beta2, "lower": low2, "upper": up2},
-        "glm_m3": {"names": coef_names_m3, "values": beta3, "lower": low3, "upper": up3},
-        # Point-process residual M(t_k)
-        "residual_t": residual_t,
-        "residual_m1": residual_m1,
-        "residual_m2": residual_m2,
-        "residual_m3": residual_m3,
-        # Per-window scan coefficients (for Summary.plotSummary GLM panel)
-        "scan_coef_values": scan_coef_values,
-        "scan_coef_lower": scan_coef_lower,
-        "scan_coef_upper": scan_coef_upper,
-        "scan_coef_names": scan_coef_names,
+        "scan_coef_values": [c["values"] for c in scan_coefs],
+        "scan_coef_lower": [c["lower"] for c in scan_coefs],
+        "scan_coef_upper": [c["upper"] for c in scan_coefs],
+        "scan_coef_names": [c["names"] for c in scan_coefs],
+        # The three models that are compared, as in MATLAB's plotResults.
+        "rate_hz": np.asarray(models.lambda_signal.data, dtype=float)[: y.shape[0]],
+        "ks_ideal": panels[0]["ks_ideal"],
+        "ks_const_empirical": panels[0]["ks_empirical"],
+        "ks_stim_empirical": panels[1]["ks_empirical"],
+        "ks_hist_empirical": panels[2]["ks_empirical"],
+        "ks_ci": panels[0]["ks_ci"],
+        "acf_lags": panels[0]["acf_lags"],
+        "acf_ci": panels[0]["acf_ci"],
+        "coef_names": chosen["names"],
+        "coef_values": chosen["values"],
+        "coef_lower": chosen["lower"],
+        "coef_upper": chosen["upper"],
+        "residual_t": np.asarray(panels[0]["residual"].time, dtype=float).reshape(-1),
     }
+    for k, panel in enumerate(panels, start=1):
+        payload[f"acf_m{k}"] = panel["acf"]
+        payload[f"seq_corr_m{k}"] = panel["seq_corr"]
+        payload[f"glm_m{k}"] = panel["coefficients"]
+        payload[f"residual_m{k}"] = np.asarray(panel["residual"].data, dtype=float).reshape(-1)
     return summary, payload
 
 

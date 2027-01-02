@@ -92,7 +92,7 @@ class CovariateCollection:
 
     Provides collection-level masking, time alignment, sample-rate
     enforcement, and covariate shifting.  Individual covariates are
-    accessed via 0-based indexing (``getCov(1)``) to match Matlab.
+    numbered from 0 (``getCov(0)`` is the first), in MATLAB from 1.
 
     Parameters
     ----------
@@ -127,7 +127,7 @@ class CovariateCollection:
         each covariate (no dimensions masked out).  Time bounds and
         sample rate are recomputed lazily via ``_refresh_summary``.
 
-        Indexing is **0-based** to match MATLAB (``coll.getCov(0)`` is
+        Indexing is **0-based**, unlike MATLAB (``coll.getCov(0)`` is
         the first covariate).
 
         See Also
@@ -846,8 +846,8 @@ class SpikeTrainCollection:
 
     Provides a neuron mask, neighbour graph, and methods for PSTH,
     GLM-PSTH, state-space GLM, raster plots, and data-matrix export.
-    Spike trains are accessed via 0-based indexing (``getNST(1)``) to
-    match Matlab conventions.
+    Spike trains are numbered from 0 (``getNST(0)`` is the first), in
+    MATLAB from 1.
 
     Parameters
     ----------
@@ -876,7 +876,7 @@ class SpikeTrainCollection:
         observation windows (in **seconds**), and initialises the neuron
         mask to all ones (no neurons masked out).
 
-        Indexing is **0-based** to match MATLAB (``coll.getNST(0)`` is
+        Indexing is **0-based**, unlike MATLAB (``coll.getNST(0)`` is
         the first spike train).  Trains added after construction are
         deep-copied (via :meth:`nspikeTrain.nstCopy`) to prevent shared
         mutable state.
@@ -1278,8 +1278,8 @@ class SpikeTrainCollection:
         """Return ``True`` if every train's signal representation is binary."""
         return bool(all(self.getNST(index).isSigRepBinary() for index in range(self.numSpikeTrains)))
 
-    def getEnsembleNeuronCovariates(self, neuronNum: int = 1, neighborIndex=None, windowTimes=None):
-        """Build ensemble-history covariates for *neuronNum* from its neighbours."""
+    def getEnsembleNeuronCovariates(self, neuronNum: int = 0, neighborIndex=None, windowTimes=None):
+        """Build ensemble-history covariates for *neuronNum* (0-based) from its neighbours."""
         if neighborIndex is None or (
             isinstance(neighborIndex, (list, tuple, np.ndarray)) and np.asarray(neighborIndex).size == 0
         ):
@@ -2647,7 +2647,7 @@ class Trial:
             self.ensCovHist = History(arr)
         else:
             raise TypeError("Can only set trial ensCovHist by using History objects or windowTimes")
-        self.ensCovColl = self.getEnsembleNeuronCovariates(1, [], self.ensCovHist)
+        self.ensCovColl = self.getEnsembleNeuronCovariates(0, [], self.ensCovHist)
 
     def isNeuronMaskSet(self) -> bool:
         """Return ``True`` if any neuron is currently masked out."""
@@ -2721,7 +2721,7 @@ class Trial:
             self.makeConsistentSampleRate()
         self.makeConsistentTime()
 
-    def getSpikeVector(self, *args, neuron_index: int = 1) -> np.ndarray:
+    def getSpikeVector(self, *args, neuron_index: int = 0) -> np.ndarray:
         """Return the spike data as a column matrix.
 
         Parameters
@@ -2730,7 +2730,7 @@ class Trial:
             When empty, returns all neurons via ``dataToMatrix()``.  An int
             selects a single neuron (0-based).  A sequence of bin edges
             returns binned counts for the neuron given by *neuron_index*.
-        neuron_index : int, default 1
+        neuron_index : int, default 0
             Neuron to bin when *args* provides bin edges (0-based).
         """
         if not args:
@@ -2948,7 +2948,7 @@ class Trial:
     def resampleEnsColl(self) -> None:
         """Rebuild the ensemble-covariate collection at the current sample rate."""
         if self.ensCovColl is not None and self.ensCovHist not in (None, []):
-            self.ensCovColl = self.getEnsembleNeuronCovariates(1, [], self.ensCovHist)
+            self.ensCovColl = self.getEnsembleNeuronCovariates(0, [], self.ensCovHist)
         else:
             self.setEnsCovHist()
 

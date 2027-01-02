@@ -645,15 +645,15 @@ def test_analysis_compute_granger_causality_matrix_pinned() -> None:
     from nstat.analysis import computeNeighbors
 
     trial = _granger_trial()
-    # Same preparation as tests/test_workflow_fidelity.py: on a freshly built
-    # Trial the Granger configs fail with "Covariate selector index out of
-    # bounds"; computeNeighbors leaves covMask in the state Granger expects.
+    # Same preparation as tests/test_workflow_fidelity.py: computeNeighbors
+    # leaves all covariates masked, and the values are those without them.
     computeNeighbors(trial, 0, trial.sampleRate, [0.0, 0.05, 0.10], 0)
     _, gammaMat, phiMat, devianceMat, sigMat = Analysis.computeGrangerCausalityMatrix(trial, "GLM", 0.95, 0)
     # GLM fits are IRLS solutions (converged, tol 1e-8); deviance feeds chi2.sf.
     _assert_pinned(gammaMat, (2, 2), _GRANGER_EXPECTED["gamma"], rtol=1e-9)
     _assert_pinned(devianceMat, (2, 2), _GRANGER_EXPECTED["deviance"], rtol=1e-9)
-    np.testing.assert_array_equal(phiMat, np.zeros((2, 2)))
+    # Neuron 2's coefficients in the model of neuron 1 are negative.
+    np.testing.assert_allclose(phiMat, gammaMat, rtol=0, atol=0)
     np.testing.assert_array_equal(sigMat, np.array([[0, 0], [1, 0]]))
 
 
