@@ -11,7 +11,16 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from nstat import Analysis, ConfigColl, CovColl, Covariate, Trial, TrialConfig, nspikeTrain, nstColl
+from nstat import (
+    Analysis,
+    ConfigColl,
+    Covariate,
+    CovColl,
+    Trial,
+    TrialConfig,
+    nspikeTrain,
+    nstColl,
+)
 
 
 @pytest.mark.parametrize(

@@ -2,6 +2,100 @@
 
 ## Unreleased
 
+Corrected long recordings, KS tests and fit results. **Results change. Run your
+analysis again if you used one of these:**
+
+- a recording of more than a million time bins (1000 s at 1 kHz), or a sample
+  rate whose bin width is not a short decimal, such as 30, 60, 300 or 512 Hz
+  (wrong since v0.2.0)
+- KS tests, and the plots of the autocorrelation and the sequential correlation
+  (wrong since v0.5.0)
+- a trial with a validation window, `evalLambda`, `getSubsetFitResult`, or a
+  `FitResult` over several trials
+- `getDiffAIC`, `getDiffBIC`, `getDifflogLL`, `boxPlot` or
+  `computeGrangerCausalityMatrix` (wrong since v0.5.0)
+
+In other recordings, the coefficients, AIC and BIC of fits that converged do
+not change.
+
+nSTAT for MATLAB has the first fault too: the limit of a million bins since
+v1.4.0, and the rounded bin width since 2017. It is not corrected there yet.
+
+**Fixed** (library)
+
+- `getSigRep` keeps the spikes on the time grid of the covariates. It rounded
+  the bin width first (30 Hz: 0.0333 s) and made a million bins at most. The GLM
+  then fitted the spikes to covariates from another moment, up to minutes away.
+  With a true effect of 1, the fit gave 0.01 for 1100 s at 1 kHz and 0.06 for
+  1400 s at 30 Hz. It now gives 0.96 to 0.99. `GLMFit` hid the fault, because it
+  cut the spikes and the design matrix to the shorter length; it now stops with
+  a `ValueError`. The error comes from the MATLAB source.
+- The KS test for discrete time adds up the right bins. It counted the bin of a
+  spike itself and left out the bin of the next spike. The difference is large
+  where the rate changes from bin to bin: for simulated bursting neurons, the
+  test rejected the true model in 69% of the cases, and now in 4%. Coefficients,
+  AIC and BIC do not depend on it. This error was only in Python.
+- The goodness of fit of a `FitResult` over several trials uses the spikes of
+  all trials, as in MATLAB. It compared the rate of all trials with the spikes
+  of the first one.
+- `fit_poisson_glm` starts where MATLAB's `glmfit` starts. It started at zero
+  coefficients. With an offset such as `log(bin width)` the first step was then
+  far too long, and the fit could end after 120 steps at a useless point, with
+  `converged=False` and no warning. It also ends when a step can gain no more
+  likelihood, so a covariate without any spike, such as a history window after
+  a refractory period, no longer takes 120 steps. Negative counts raise a
+  `ValueError`.
+- Selectors that count from 0, the rest of the change in v0.5.0. These took the
+  neighbor of the item that was asked for: `getDiffAIC`, `getDiffBIC`,
+  `getDifflogLL`, `boxPlot`, the legend of `plotCoeffs`, `Signal.sub_signal`,
+  `setPlotProps` and `clearPlotProps`, and the defaults of `getSpikeVector` and
+  `getEnsembleNeuronCovariates`. These stopped with an `IndexError`: every
+  analysis of a trial with a validation window, `computeGrangerCausalityMatrix`,
+  `getSubSignalsWithinNStd`, `setEnsCovHist` for one neuron, and the sum of two
+  covariates of which one has a confidence band. The signed Granger matrix was
+  zero or had its signs from another neuron. **Check your own code:**
+  `getDiffAIC(1)` now compares with the second model. It compared with the
+  first one; that is `getDiffAIC(0)`.
+- `evalLambda` without history columns, for a model with history, took the
+  first covariate for the constant (279 Hz where the model gives 13 Hz in our
+  test), and for binomial fits it left out the logistic function.
+- The log-likelihood of the validation window uses the spikes of that window. It
+  used spikes from the training window. `fit.validation` is no longer empty.
+- `getSubsetFitResult` keeps the rate of the models that you select; it always
+  kept the one of the first. After it, and after `mergeResults`,
+  `FitResSummary` showed a KS statistic of 0.
+- `DTCorrection=0` switches the correction of the KS test for discrete time off.
+  It had no effect.
+- `plotResults` and `plotResidual` draw the residual over windows of 10 ms, the
+  default of MATLAB. They used single time bins, and then the residual of a bad
+  model looks like the one of a good model.
+- `plotCoeffs` and `plotResults` leave out coefficients with a standard error
+  of 100 or more, as in MATLAB. One of them was enough to hide all others.
+
+**Fixed** (examples and notebooks)
+
+- Paper Example 2 (whisker stimulus: `run_experiment2`, the notebooks
+  `nSTATPaperExamples` and `ExplicitStimulusWhiskerData`) follows MATLAB's steps
+  with nSTAT's own analysis. It did not shift the stimulus by its lag, and its
+  fits did not converge (AIC 1.6e12, rates of 1e8 Hz). The lag is now 119 ms, as
+  in MATLAB (it was 386 ms). The AIC is 7670 for a constant rate, 5866 with the
+  stimulus and 5699 with the spike history. The KS statistics are 0.31, 0.07 and
+  0.04, so only the last model passes (limit 0.044).
+- `AnalysisExamples2` (a recording of 1400 s at 1 kHz) shows the place fields
+  that MATLAB published until February 2026. It takes about two minutes instead
+  of eight.
+- The goodness of fit in `example03_psth_and_ssglm.py` uses the spikes that the
+  two models were fitted to. It used the first of 50 trials of another
+  simulation. As in MATLAB, the PSTH fails the KS test and the state-space GLM
+  passes it.
+- `AnalysisExamples` computes its KS plot as MATLAB's page does.
+- The rasters of `DecodingExample`, `DecodingExampleWithHist` and
+  `NetworkTutorial` show all neurons; one was outside the axes. The arrows in
+  the network diagram point from the neuron that acts to the one it acts on.
+  `nstCollExamples` shows the neurons that its text names.
+- The figures of 12 notebooks and four paper examples are renewed, and their
+  captions describe what they show. Many captions described older figures.
+
 **Fixed** (notebook `nSTATPaperExamples`; `run_experiment5`, `run_experiment5b`
 and `run_experiment6`)
 
