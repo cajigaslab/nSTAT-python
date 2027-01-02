@@ -318,7 +318,7 @@ entries:
     by iter 29).
   discovered: iter 29 / 2026-06-18
   upstream_status: adopted-upstream
-  resolved_in: cajigaslab/nSTAT@422b4d1 (PR #135 merged 2026-10-06, fix/pp-em @ 564c207, F11); nstat-python 48ebdc4
+  resolved_in: 'cajigaslab/nSTAT@422b4d1 (PR #135 merged 2026-10-06, fix/pp-em @ 564c207, F11); nstat-python 48ebdc4'
   resolved_iter: EM track / 2026-10
   resolved_notes: 'Counts recovered from AIC / BIC: 16, 14, 14, 13 for (QhatDiag, RhatDiag, RhatIsotropic) = (1,0,0), (0,1,0), (1,1,0), (1,1,1), as in MATLAB''s F11 table.  Only IC was affected.'
 - id: pplfp-estep-fixture-missing
@@ -1557,7 +1557,7 @@ entries:
     `em_drivers.mat` (captured from `aa88a2b`) is within the measured Monte Carlo spread.
   discovered: EM track (fence report) / 2026-10
   upstream_status: adopted-upstream
-  resolved_in: cajigaslab/nSTAT@422b4d1 (PR #135 merged 2026-10-06, fix/pp-em @ aa88a2b); nstat-python 24d8768, 57be326
+  resolved_in: 'cajigaslab/nSTAT@422b4d1 (PR #135 merged 2026-10-06, fix/pp-em @ aa88a2b); nstat-python 24d8768, 57be326'
 - id: em-pr135-glm-mstep
   title: 'EM GLM M-step: fit discarded, coefficients mapped by sort order, 1 ms time base, global warning state, close all'
   defect_class: Bug (fixed upstream)
@@ -1576,7 +1576,7 @@ entries:
   fixture_impact: '`tests/parity/fixtures/matlab_gold/em_glm_mstep.mat` (new, captured from `aa88a2b`; 15 cases incl. MATLAB''s own by-label construction).'
   discovered: EM track (fence report) / 2026-10
   upstream_status: adopted-upstream
-  resolved_in: cajigaslab/nSTAT@422b4d1 (PR #135 merged 2026-10-06, fix/pp-em @ aa88a2b); nstat-python b6292c2
+  resolved_in: 'cajigaslab/nSTAT@422b4d1 (PR #135 merged 2026-10-06, fix/pp-em @ aa88a2b); nstat-python b6292c2'
 - id: em-pr135-square-history-orientation
   title: 'Square history (numWindows == numCells): E-step logll, PPLFP filter and square beta transposed'
   defect_class: Bug (fixed upstream)
@@ -1590,7 +1590,7 @@ entries:
   fixture_impact: '`pp_estep.mat` cases c5 / c6 and `pp_square_history.mat` (b1sq, square cases), captured from the repaired MATLAB and bit-identical at `aa88a2b`.'
   discovered: EM track (fence report) / 2026-10
   upstream_status: adopted-upstream
-  resolved_in: cajigaslab/nSTAT@422b4d1 (PR #135 merged 2026-10-06, fix/pp-em @ aa88a2b); nstat-python 54f5a95, 91acceb
+  resolved_in: 'cajigaslab/nSTAT@422b4d1 (PR #135 merged 2026-10-06, fix/pp-em @ aa88a2b); nstat-python 54f5a95, 91acceb'
 - id: em-pr135-history-windows-and-time-base
   title: 'EM history: default windows off by one, shared gamma column never expanded, 1 kHz history trains at delta != 1 ms'
   defect_class: Bug (fixed upstream)
@@ -1608,7 +1608,7 @@ entries:
   fixture_impact: '`pp_square_history.mat` (emdef, pp2ms, pphf) and `em_drivers.mat` case `pp_defwin` (the default windows through PP_EM itself), captured from the repaired MATLAB.'
   discovered: EM track / 2026-10
   upstream_status: adopted-upstream
-  resolved_in: cajigaslab/nSTAT@422b4d1 (PR #135 merged 2026-10-06, fix/pp-em @ aa88a2b); nstat-python 985c59b
+  resolved_in: 'cajigaslab/nSTAT@422b4d1 (PR #135 merged 2026-10-06, fix/pp-em @ aa88a2b); nstat-python 985c59b'
 - id: em-pr135-nonfinite-loglikelihood-and-defaults
   title: 'EM drivers: non-finite E-step log-likelihood not caught; x0 / Px0 estimated and GLM M-step by default'
   defect_class: Bug (fixed upstream)
@@ -1625,7 +1625,7 @@ entries:
   fixture_impact: No gold fixture moves (every recipe passes its constraints explicitly).
   discovered: EM track / 2026-10
   upstream_status: adopted-upstream
-  resolved_in: cajigaslab/nSTAT@422b4d1 (PR #135 merged 2026-10-06, fix/pp-em @ aa88a2b); nstat-python 2e96a16, 7ba404b
+  resolved_in: 'cajigaslab/nSTAT@422b4d1 (PR #135 merged 2026-10-06, fix/pp-em @ aa88a2b); nstat-python 2e96a16, 7ba404b'
 - id: em-pr135-standard-errors
   title: 'EM standard errors: scrambled SE layout, constraints ignored, Q / R / Px0 information precedence, mixed scales'
   defect_class: Bug (fixed upstream)
@@ -1643,7 +1643,7 @@ entries:
   fixture_impact: '`pplfp_SE.mat`, `pplfp_EM.mat` (SE, Pvals) recaptured from `aa88a2b` (nstat-python `3543128`).'
   discovered: EM track / 2026-10
   upstream_status: adopted-upstream
-  resolved_in: cajigaslab/nSTAT@422b4d1 (PR #135 merged 2026-10-06, fix/pp-em @ aa88a2b); nstat-python 42a7933, c109803
+  resolved_in: 'cajigaslab/nSTAT@422b4d1 (PR #135 merged 2026-10-06, fix/pp-em @ aa88a2b); nstat-python 42a7933, c109803'
 - id: em-pr135-monte-carlo-draws-and-whitening
   title: 'EM Monte Carlo draws and whitening used the upper Cholesky factor'
   defect_class: Bug (fixed upstream)
@@ -1658,7 +1658,7 @@ entries:
   fixture_impact: '`pplfp_MStep.mat` (betahat_new, muhat_new), `pplfp_EM.mat`, `pplfp_SE.mat` recaptured from the repaired MATLAB (`6b87c89`, `3543128`).'
   discovered: EM track (MATLAB fix wave) / 2026-10
   upstream_status: adopted-upstream
-  resolved_in: cajigaslab/nSTAT@422b4d1 (PR #135 merged 2026-10-06, fix/pp-em @ aa88a2b); nstat-python a6f0067, 2afd63b
+  resolved_in: 'cajigaslab/nSTAT@422b4d1 (PR #135 merged 2026-10-06, fix/pp-em @ aa88a2b); nstat-python a6f0067, 2afd63b'
 - id: em-pr135-information-criteria
   title: 'EM information criteria mixed scaled and original-scale terms; PPLFP_EM counted R with Q''s flags'
   defect_class: Bug (fixed upstream)
@@ -1675,7 +1675,7 @@ entries:
   fixture_impact: '`pplfp_EM.mat` IC recaptured from `aa88a2b`; `em_drivers.mat` (new).'
   discovered: EM track (MATLAB fix wave) / 2026-10
   upstream_status: adopted-upstream
-  resolved_in: cajigaslab/nSTAT@422b4d1 (PR #135 merged 2026-10-06, fix/pp-em @ aa88a2b); nstat-python 34694d1, 48ebdc4
+  resolved_in: 'cajigaslab/nSTAT@422b4d1 (PR #135 merged 2026-10-06, fix/pp-em @ aa88a2b); nstat-python 34694d1, 48ebdc4'
 - id: em-se-singular-observed-information-never-returns
   title: 'EM standard errors never return when the observed information is singular (nearestSPD loops on NaN)'
   defect_class: Bug (fixed upstream)
@@ -1701,7 +1701,7 @@ entries:
   fixture_impact: '`em_drivers.mat` case `pp_sep` is captured with 10 outputs for this reason.'
   discovered: EM final pass / 2026-10
   upstream_status: adopted-upstream
-  resolved_in: cajigaslab/nSTAT@08eb128 (PR #137 merged 2026-10-06, fix/se-singular-iobs @ c123ddf, issue #136); nstat-python fix/se-singular-projection
+  resolved_in: 'cajigaslab/nSTAT@08eb128 (PR #137 merged 2026-10-06, fix/se-singular-iobs @ c123ddf, issue #136); nstat-python fix/se-singular-projection'
 - id: em-kf-family-not-repaired
   title: 'KF_EM''s upper-factor Monte Carlo draws, upper-factor whitening, operator-precedence information blocks, SE/IC scale mismatch, R''s IC parameter count, and the singular-information hang'
   defect_class: Bug (upstream MATLAB, fixed)
@@ -2265,9 +2265,9 @@ entries:
     now use the union over every requested fit, as the repaired MATLAB (`_finite_label_mask`; test
     `tests/test_fitresult_diagnostics.py::test_fitsummary_hist_and_coeff_index_keep_labels_finite_in_any_fit_and_neuron`).'
   fixture_impact: none
-  discovered: parity-watch issue #274 / 2026-11-04
+  discovered: 'parity-watch issue #274 / 2026-11-04'
   upstream_status: adopted-upstream
-  resolved_in: cajigaslab/nSTAT@422b4d1 (PR #135 merged 2026-10-06, d37a07a)
+  resolved_in: 'cajigaslab/nSTAT@422b4d1 (PR #135 merged 2026-10-06, d37a07a)'
 - id: goal-directed-decoding-index-shift
   title: 'Goal-directed decoding was off by one step, and PPHybridFilter ignored the target'
   defect_class: Python port defect (fixed)
@@ -2323,7 +2323,8 @@ entries:
     `cajigaslab/nSTAT@fc269b2` in MATLAB R2026b. Test: `tests/test_point_process_decoders_matlab_gold.py`'
   discovered: comparison with an exact calculation / 2026-12-27
   upstream_issue: cajigaslab/nSTAT#145
-  upstream_status: filed
+  upstream_status: adopted-upstream
+  resolved_in: 'cajigaslab/nSTAT@f610c43 (PR #145 merged 2026-12-28, v1.7.0)'
 - id: ppdecode-predict-determinant-test
   title: 'PPDecode_predict skipped the covariance prediction for states of different scale'
   defect_class: Python port defect (fixed)
@@ -2428,7 +2429,8 @@ entries:
     step that MATLAB returned'
   discovered: '2026-12-30'
   upstream_issue: cajigaslab/nSTAT#150
-  upstream_status: filed
+  upstream_status: adopted-upstream
+  resolved_in: 'cajigaslab/nSTAT@d03a848 (PR #150 merged 2026-12-31, v1.8.0)'
 - id: ssglm-information-and-history-step
   title: Standard errors of the state-space GLM, and the history step of binomial fits
   defect_class: Bug
@@ -2459,7 +2461,8 @@ entries:
   fixture_impact: '`v9_PPSS_MStep.mat` unchanged; its drift recipe compares `Qhat`, which has not changed'
   discovered: '2026-12-31'
   upstream_issue: cajigaslab/nSTAT#150
-  upstream_status: filed
+  upstream_status: adopted-upstream
+  resolved_in: 'cajigaslab/nSTAT@d03a848 (PR #150 merged 2026-12-31, v1.8.0)'
 - id: ssglm-state-before-trial-1
   title: EM of the state-space GLM does not estimate the state before trial 1
   defect_class: Bug
@@ -2483,7 +2486,8 @@ entries:
     which the state before trial 1 is still the start value'
   discovered: '2026-12-31'
   upstream_issue: cajigaslab/nSTAT#150
-  upstream_status: filed
+  upstream_status: adopted-upstream
+  resolved_in: 'cajigaslab/nSTAT@d03a848 (PR #150 merged 2026-12-31, v1.8.0)'
 checklist: "## Reviewer checklist for parity-affecting PRs\n\n- [ ] Every modified\
   \ gold fixture has a defects-ledger entry\n- [ ] Every \"MATLAB does X but I changed\
   \ Python to do Y\" claim has a citation\n- [ ] No silent fixture refresh (every\

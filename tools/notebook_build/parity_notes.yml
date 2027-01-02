@@ -4,7 +4,7 @@ notes:
   file: notebooks/nSTATPaperExamples.ipynb
   source_matlab: nSTATPaperExamples.mlx
   fidelity_status: exact
-  remaining_differences: Workflow, API surface, dataset loading, and all 30 figures now follow the MATLAB paper-example helpfile. Only inherent Python GLM/decoder numerics and matplotlib styling differ.
+  remaining_differences: Workflow, API surface, and dataset loading follow the MATLAB paper-example helpfile. Examples 5 and 5b use the decoder and the settings of MATLAB. Some figures are split or exist only in Python. Random draws, GLM/decoder numerics, and matplotlib styling differ.
 - topic: TrialExamples
   file: notebooks/TrialExamples.ipynb
   source_matlab: TrialExamples.mlx
